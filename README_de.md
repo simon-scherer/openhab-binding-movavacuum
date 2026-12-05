@@ -52,6 +52,19 @@ Die Karte wird etwa alle 30 Minuten und kurz nach Ende einer Reinigung neu gelad
 Der Kanal `room-info` (nur lesen) liefert je Raum eine Zeile mit Modus, Saugstufe, Wasser, Wiederholungen,
 Reihenfolge und letzter Reinigung, sortiert nach der Reinigungsreihenfolge der App.
 
+## Installation
+
+`org.openhab.binding.movavacuum-<version>.jar` unter
+[Releases](https://github.com/simon-scherer/openhab-binding-movavacuum/releases) herunterladen und in den Ordner
+`addons` von openHAB kopieren (gebaut für openHAB 5.2.5, läuft mit 5.2.x).
+
+## Versionierung
+
+Das Binding hat eine eigene Versionsnummer (z. B. 0.9.1), unabhängig von der openHAB-Version: die dritte Stelle für
+Fehlerbehebungen, die zweite für neue Funktionen. Bei jedem Release steht dabei, für welche openHAB-Version es
+gebaut wurde. Beim Aktualisieren zuerst die alte `org.openhab.binding.movavacuum-*.jar` aus dem Ordner `addons` löschen, sonst lädt openHAB
+unter Umständen beide Versionen.
+
 ## Einrichtung
 
 1. Thing **Mova/Dreame Account** (Bridge) anlegen: Benutzername, Passwort, Account-Typ
