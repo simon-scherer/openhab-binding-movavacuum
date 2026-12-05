@@ -14,6 +14,18 @@ German documentation: [README_de.md](README_de.md).
 All texts the binding writes into channels (error texts, room lists, ...) follow the language set in the openHAB
 regional settings (German or English).
 
+## Installation
+
+Download `org.openhab.binding.movavacuum-<version>.jar` from the
+[releases](https://github.com/simon-scherer/openhab-binding-movavacuum/releases) and copy it into the `addons` folder
+of openHAB (built for openHAB 5.2.5, works with 5.2.x).
+
+## Versioning
+
+The binding has its own version number (e.g. 0.9.1), independent of the openHAB version: the third digit for fixes, the
+second for new features. Each release states the openHAB version it was built for. When replacing the JAR, remove
+the old `org.openhab.binding.movavacuum-*.jar` from the `addons` folder first, otherwise openHAB may load both versions.
+
 ## Supported Things
 
 | Thing type | Description |
