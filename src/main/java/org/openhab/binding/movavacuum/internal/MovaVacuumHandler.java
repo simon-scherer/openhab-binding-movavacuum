@@ -2358,10 +2358,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return out;
     }
 
-        String last = o.get(o.size() - 1).getAsString();
-        return last.length() == 1 && last.charAt(0) >= '0' && last.charAt(0) <= '4' ? Integer.parseInt(last) : 0;
-    }
-
     private String obstaclesText(MovaMap.Result r) {
         List<JsonArray> list = obstacleList(r);
         if (list.isEmpty()) {
