@@ -1,7 +1,7 @@
 # Mova/Dreame Vacuum Binding (inoffiziell, experimentell)
 
 Spricht Mova-/Dreame-/Trouver-Saugroboter über die DreameHome-Cloud an (z. B. Mova V50 Ultra).
-Protokoll-Vorlage: Tasshack/dreame-vacuum (Home-Assistant-Integration, MIT-Lizenz), Stand v2.0.3.
+Protokoll-Vorlage: Tasshack/dreame-vacuum (Home-Assistant-Integration, MIT-Lizenz), Stand v2.0.5.
 Englische Fassung: [README.md](README.md). Die Texte des Bindings richten sich nach der Sprache in den openHAB-Regionaleinstellungen (Deutsch oder Englisch).
 
 ## Unterstützt

@@ -5,7 +5,7 @@ It was developed and tested with a **Mova V50 Ultra** (model `mova.vacuum.r2582a
 protocol family should work for most channels; channels a device does not support simply stay empty.
 
 The protocol knowledge (cloud API, properties, actions, map format, error codes) comes from the Home Assistant
-integration [Tasshack/dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) (MIT license), currently v2.0.3.
+integration [Tasshack/dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) (MIT license), currently v2.0.5.
 
 > **Note:** This binding uses the unofficial cloud API of the manufacturer. It may stop working at any time if
 > the manufacturer changes the API. Use at your own risk.

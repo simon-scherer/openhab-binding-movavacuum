@@ -1148,7 +1148,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         List<int[]> obstacles = new ArrayList<>();
         for (JsonArray o : obstacleList(result)) {
             try {
-                if (obstacleStatus(o) == 0) {
+                if (MovaObstacles.status(o, result.version3) == MovaObstacles.STATUS_SHOWN) {
                     obstacles.add(new int[] { (int) Math.round(o.get(0).getAsDouble()),
                             (int) Math.round(o.get(1).getAsDouble()) });
                 }
@@ -2343,13 +2343,11 @@ public class MovaVacuumHandler extends BaseThingHandler {
             JsonArray o = e.getAsJsonArray();
             try {
                 int type = o.get(2).getAsInt();
-                boolean small = o.size() > 17 && "1".equals(o.get(17).getAsString())
-                        && ((type >= 128 && type <= 138) || type == 142);
+                boolean small = MovaObstacles.isSmall(o, r.version3);
                 if (!OBSTACLE_NAMES.containsKey(type) && (type == 160 || type == 166 || type == 207 || small)) {
                     continue;
                 }
-                int status = obstacleStatus(o);
-                if (status == 3 || status == 4) {
+                if (!MovaObstacles.isVisible(o, r.version3)) {
                     continue;
                 }
                 out.add(o);
@@ -2360,10 +2358,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return out;
     }
 
-    private int obstacleStatus(JsonArray o) {
-        if (o.size() > 18) {
-            return o.get(18).getAsInt();
-        }
         String last = o.get(o.size() - 1).getAsString();
         return last.length() == 1 && last.charAt(0) >= '0' && last.charAt(0) <= '4' ? Integer.parseInt(last) : 0;
     }
@@ -2377,7 +2371,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         int n = 1;
         for (JsonArray o : list) {
             int type = o.get(2).getAsInt();
-            int status = obstacleStatus(o);
+            int status = MovaObstacles.status(o, r.version3);
             if (sb.length() > 0) {
                 sb.append('\n');
             }
@@ -2434,7 +2428,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             return false;
         }
         JsonArray o = list.get(index - 1);
-        if (obstacleStatus(o) == 2) {
+        if (MovaObstacles.status(o, map.version3) == MovaObstacles.STATUS_AUTO_IGNORED) {
             logger.warn("Obstacle {} was ignored automatically and cannot be changed", index);
             return false;
         }
