@@ -99,6 +99,11 @@ public final class MovaMap {
         public int @Nullable [] charger;
         /** Drehung der Karte in Grad (Kartenfeld "mra"), 0 wenn unbekannt. */
         public int rotation;
+        /**
+         * Kartenformat Version 3 (Tasshack 2.0.5: erkennbar an saveMapId, cover, diff oder curtain). Bestimmt u. a. die
+         * Feldpositionen in den Hindernis-Einträgen.
+         */
+        public boolean version3;
 
         Result(int mapId, int frameId, int width, int height, JsonObject json, List<Room> rooms,
                 List<Room> unmapped) {
@@ -235,8 +240,21 @@ public final class MovaMap {
         result.grid = le16(plain, 17);
         result.left = (short) le16(plain, 23);
         result.top = (short) le16(plain, 25);
+        result.version3 = isVersion3(json);
         result.robot = point(json.get("robot"));
         result.charger = point(json.get("charger"));
+        // Tasshack 2.0.5: Bei Karten der Version 3 stehen aktuelle Positionen von Roboter und Station im Objekt "cover"
+        JsonElement cover = json.get("cover");
+        if (cover != null && cover.isJsonObject()) {
+            int[] r = point(cover.getAsJsonObject().get("robot"));
+            int[] c = point(cover.getAsJsonObject().get("charger"));
+            if (r != null) {
+                result.robot = r;
+            }
+            if (c != null) {
+                result.charger = c;
+            }
+        }
         result.rotation = (int) longOf(json.get("mra"), 0);
         if (nestedResult != null) {
             // Felder der gespeicherten Karte (seg_inf, delsr, mop_type_with_order, ...) übernehmen, soweit die
@@ -381,6 +399,11 @@ public final class MovaMap {
     }
 
     /** Liest [x,y] als Array oder als Text "[x,y]". */
+    /** Kartenformat Version 3 nach Tasshack 2.0.5 (Felder saveMapId, cover, diff oder curtain vorhanden). */
+    static boolean isVersion3(JsonObject json) {
+        return json.has("saveMapId") || json.has("cover") || json.has("diff") || json.has("curtain");
+    }
+
     private static int @Nullable [] point(@Nullable JsonElement el) {
         try {
             JsonElement arr = el;
