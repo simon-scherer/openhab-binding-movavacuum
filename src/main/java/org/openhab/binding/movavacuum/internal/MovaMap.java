@@ -246,8 +246,8 @@ public final class MovaMap {
         // Tasshack 2.0.5: Bei Karten der Version 3 stehen aktuelle Positionen von Roboter und Station im Objekt "cover"
         JsonElement cover = json.get("cover");
         if (cover != null && cover.isJsonObject()) {
-            int[] r = point(cover.getAsJsonObject().get("robot"));
-            int[] c = point(cover.getAsJsonObject().get("charger"));
+            int @Nullable [] r = point(cover.getAsJsonObject().get("robot"));
+            int @Nullable [] c = point(cover.getAsJsonObject().get("charger"));
             if (r != null) {
                 result.robot = r;
             }
