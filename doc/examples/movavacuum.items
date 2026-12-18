@@ -47,8 +47,8 @@ Switch Vacuum_MopExtend "Mop Pad Extend (Mop Extend)" { channel="movavacuum:vacu
 String Vacuum_MopExtendFrequency "Mop Extend Frequency [%s]" { channel="movavacuum:vacuum:home:vacuum:mop-extend-frequency" }
 Switch Vacuum_GapCleaningExtension "Gap Cleaning Extension" { channel="movavacuum:vacuum:home:vacuum:gap-cleaning-extension" }
 Switch Vacuum_MoppingUnderFurniture "Intensive Cleaning Around Furniture Legs" { channel="movavacuum:vacuum:home:vacuum:mopping-under-furniture" }
-Switch Vacuum_ObstacleCrossing "Synchronized Obstacle Crossing" { channel="movavacuum:vacuum:home:vacuum:obstacle-crossing" }
-Switch Vacuum_ClearanceLegCrossing "Hurdle Crossing" { channel="movavacuum:vacuum:home:vacuum:clearance-leg-crossing" }
+Switch Vacuum_ObstacleCrossing "Synchronized Obstacle Crossing (off = hurdle mode)" { channel="movavacuum:vacuum:home:vacuum:obstacle-crossing" }
+Switch Vacuum_ClearanceLegCrossing "Obstacle Crossing with Clearance Legs" { channel="movavacuum:vacuum:home:vacuum:clearance-leg-crossing" }
 Switch Vacuum_ActiveSuspensionCrossing "Active Suspension Crossing" { channel="movavacuum:vacuum:home:vacuum:active-suspension-crossing" }
 Switch Vacuum_LiftChassisOnCarpet "Lift Chassis on Carpet" { channel="movavacuum:vacuum:home:vacuum:lift-chassis-on-carpet" }
 Switch Vacuum_CloseRollerCoverOnCarpet "Close Roller Cover on Carpet" { channel="movavacuum:vacuum:home:vacuum:close-roller-cover-on-carpet" }

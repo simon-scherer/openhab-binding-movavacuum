@@ -147,8 +147,8 @@ nicht geschrieben. Abgefragt wird alle 20 Sekunden (Thing-Parameter `settingsInt
 | obstacle-avoidance | Switch | Intelligente Hindernisvermeidung (Voraussetzung für die beiden nächsten Kanäle) |
 | intelligent-stain-cleaning | Switch | Intelligente Fleckenentfernung |
 | large-particles | Switch | Erkennung großer Schmutzpartikel |
-| obstacle-crossing | Switch | Synchronisierte Hindernisüberquerung |
-| clearance-leg-crossing | Switch | Hürdenartige Hindernisüberquerung (Zuordnung vermutet) |
+| obstacle-crossing | Switch | Synchronisierte Hindernisüberquerung (ein), hürdenartige (aus) |
+| clearance-leg-crossing | Switch | Hindernisüberquerung mit Stützbeinen (nicht bei jedem Modell) |
 | active-suspension-crossing | Switch | Aktive Federung beim Überwinden |
 | lift-chassis-on-carpet | Switch | Chassis auf Teppich anheben |
 | close-roller-cover-on-carpet | Switch | Rollenabdeckung auf Teppich schließen |
