@@ -228,8 +228,8 @@ public final class MovaSettings {
         l.add(new Def("cleangenius-mode", "String", "cleangenius-mode-channel", "CleanGenius Modus", Kind.PROP, 28, 5,
                 "", 0, geniusMode));
         // Hindernisse überwinden
-        l.add(sw("obstacle-crossing", "Synchronisierte Hindernisüberquerung", Kind.PROP, 28, 38, "", 0));
-        l.add(sw("clearance-leg-crossing", "Hürdenartige Hindernisüberquerung", Kind.PROP, 28, 98, "", 0));
+        l.add(sw("obstacle-crossing", "Synchronisierte Hindernisüberquerung (aus = hürdenartig)", Kind.PROP, 28, 38, "", 0));
+        l.add(sw("clearance-leg-crossing", "Hindernisüberquerung mit Stützbeinen", Kind.PROP, 28, 98, "", 0));
         l.add(sw("active-suspension-crossing", "Aktive Federung beim Überwinden", Kind.PROP, 28, 84, "", 0));
         l.add(sw("lift-chassis-on-carpet", "Chassis auf Teppich anheben", Kind.PROP, 28, 60, "", 0));
         l.add(sw("close-roller-cover-on-carpet", "Rollenabdeckung auf Teppich schließen", Kind.PROP, 28, 69, "", 0));
