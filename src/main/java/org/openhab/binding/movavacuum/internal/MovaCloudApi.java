@@ -107,8 +107,7 @@ public class MovaCloudApi {
      * @param accountType mova, dreame or trouver
      * @param country region of the account, e.g. eu
      */
-    public MovaCloudApi(HttpClient httpClient, String username, String password, String accountType,
-            String country) {
+    public MovaCloudApi(HttpClient httpClient, String username, String password, String accountType, String country) {
         this.httpClient = httpClient;
         this.username = username;
         this.password = password;
@@ -173,8 +172,7 @@ public class MovaCloudApi {
         boolean kr = "kr".equals(country) && MovaBindingConstants.ACCOUNT_DREAME.equals(accountType);
         request.header("user-agent", userAgent);
         if (!kr) {
-            request.header("dreame-meta",
-                    MovaSigner.metaHeader(versionId, withMetaHashes, username, visitorHash));
+            request.header("dreame-meta", MovaSigner.metaHeader(versionId, withMetaHashes, username, visitorHash));
         }
         request.header("accept-encoding", "gzip");
         String r = region;
@@ -243,11 +241,11 @@ public class MovaCloudApi {
         }
 
         try {
-            Request request = httpClient.newRequest(apiBase() + MovaBindingConstants.LOGIN_PATH)
-                    .method(HttpMethod.POST).timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            Request request = httpClient.newRequest(apiBase() + MovaBindingConstants.LOGIN_PATH).method(HttpMethod.POST)
+                    .timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             applyBaseHeaders(request);
-            request.content(new StringContentProvider("application/x-www-form-urlencoded", body,
-                    StandardCharsets.UTF_8));
+            request.content(
+                    new StringContentProvider("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
             ContentResponse response = request.send();
             int status = response.getStatus();
             String text = response.getContentAsString();
@@ -288,8 +286,7 @@ public class MovaCloudApi {
         } catch (MovaCloudException e) {
             throw e;
         } catch (Exception e) {
-            throw new MovaCloudException("Login failed: " + e.getClass().getSimpleName() + ": "
-                    + e.getMessage(), e);
+            throw new MovaCloudException("Login failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
         }
     }
 
@@ -369,8 +366,8 @@ public class MovaCloudApi {
         } catch (MovaCloudException e) {
             throw e;
         } catch (Exception e) {
-            throw new MovaCloudException("Cloud call failed: " + e.getClass().getSimpleName() + ": "
-                    + e.getMessage(), e);
+            throw new MovaCloudException("Cloud call failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(),
+                    e);
         }
     }
 
@@ -412,7 +409,6 @@ public class MovaCloudApi {
         }
         return result;
     }
-
 
     /** User id of the device owner; loads the device list if needed. */
     public @Nullable String getUid(String did) throws MovaCloudException {
@@ -548,8 +544,7 @@ public class MovaCloudApi {
             logger.debug("Download failed: HTTP {}", response.getStatus());
             return null;
         } catch (Exception e) {
-            throw new MovaCloudException("Download failed: " + e.getClass().getSimpleName() + ": "
-                    + e.getMessage(), e);
+            throw new MovaCloudException("Download failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
         }
     }
 

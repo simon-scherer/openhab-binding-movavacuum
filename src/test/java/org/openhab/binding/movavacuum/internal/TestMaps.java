@@ -64,8 +64,7 @@ final class TestMaps {
 
     static String roomsJson() {
         return "{\"seg_inf\":{\"1\":{\"name\":\"" + b64("Küche") + "\"},\"2\":{\"type\":1}},"
-                + "\"robot\":[100,200],\"charger\":[-100,-200],\"delsr\":[],"
-                + "\"ai_obstacle\":[[200,100,133,0.9]]}";
+                + "\"robot\":[100,200],\"charger\":[-100,-200],\"delsr\":[]," + "\"ai_obstacle\":[[200,100,133,0.9]]}";
     }
 
     static byte[] raw(String json, boolean withPixels) {

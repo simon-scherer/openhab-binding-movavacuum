@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.movavacuum.internal;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,19 +28,17 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import java.io.IOException;
-
 import org.openhab.core.library.types.DecimalType;
-import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
@@ -104,21 +103,29 @@ public class MovaVacuumHandler extends BaseThingHandler {
             { MovaBindingConstants.CHANNEL_SUCTION, "String", "suction-channel", "Saugstufe" },
             { MovaBindingConstants.CHANNEL_VOLUME, "Number:Dimensionless", "volume-channel", "Lautstärke" },
             { MovaBindingConstants.CHANNEL_DND, "Switch", "dnd-channel", "Nicht stören" },
-            { MovaBindingConstants.CHANNEL_CLEANING_MODE_RAW, "Number", "cleaning-mode-raw-channel", "Reinigungsmodus (roh)" },
+            { MovaBindingConstants.CHANNEL_CLEANING_MODE_RAW, "Number", "cleaning-mode-raw-channel",
+                    "Reinigungsmodus (roh)" },
             { MovaBindingConstants.CHANNEL_WATER_RAW, "Number", "water-raw-channel", "Wasserstufe (roh)" },
             { MovaBindingConstants.CHANNEL_CLEANING_TIME, "Number:Time", "cleaning-time-channel", "Reinigungsdauer" },
             { MovaBindingConstants.CHANNEL_CLEANED_AREA, "Number:Area", "cleaned-area-channel", "Gereinigte Fläche" },
-            { MovaBindingConstants.CHANNEL_TOTAL_CLEANING_TIME, "Number:Time", "total-cleaning-time-channel", "Gesamte Reinigungsdauer" },
-            { MovaBindingConstants.CHANNEL_TOTAL_CLEANED_AREA, "Number:Area", "total-cleaned-area-channel", "Gesamte gereinigte Fläche" },
+            { MovaBindingConstants.CHANNEL_TOTAL_CLEANING_TIME, "Number:Time", "total-cleaning-time-channel",
+                    "Gesamte Reinigungsdauer" },
+            { MovaBindingConstants.CHANNEL_TOTAL_CLEANED_AREA, "Number:Area", "total-cleaned-area-channel",
+                    "Gesamte gereinigte Fläche" },
             { MovaBindingConstants.CHANNEL_CLEANING_COUNT, "Number", "cleaning-count-channel", "Anzahl Reinigungen" },
-            { MovaBindingConstants.CHANNEL_MAIN_BRUSH_LEFT, "Number:Dimensionless", "consumable-channel", "Hauptbürste Rest" },
-            { MovaBindingConstants.CHANNEL_SIDE_BRUSH_LEFT, "Number:Dimensionless", "consumable-channel", "Seitenbürste Rest" },
+            { MovaBindingConstants.CHANNEL_MAIN_BRUSH_LEFT, "Number:Dimensionless", "consumable-channel",
+                    "Hauptbürste Rest" },
+            { MovaBindingConstants.CHANNEL_SIDE_BRUSH_LEFT, "Number:Dimensionless", "consumable-channel",
+                    "Seitenbürste Rest" },
             { MovaBindingConstants.CHANNEL_FILTER_LEFT, "Number:Dimensionless", "consumable-channel", "Filter Rest" },
             { MovaBindingConstants.CHANNEL_SENSOR_LEFT, "Number:Dimensionless", "consumable-channel", "Sensoren Rest" },
             { MovaBindingConstants.CHANNEL_WHEEL_LEFT, "Number:Dimensionless", "consumable-channel", "Räder Rest" },
-            { MovaBindingConstants.CHANNEL_WHEEL_TIME_LEFT, "Number:Time", "consumable-time-channel", "Räder Restzeit" },
-            { MovaBindingConstants.CHANNEL_SCALE_INHIBITOR_LEFT, "Number:Dimensionless", "consumable-channel", "Kalkschutz Rest" },
-            { MovaBindingConstants.CHANNEL_SCALE_INHIBITOR_TIME_LEFT, "Number:Time", "consumable-time-channel", "Kalkschutz Restzeit" },
+            { MovaBindingConstants.CHANNEL_WHEEL_TIME_LEFT, "Number:Time", "consumable-time-channel",
+                    "Räder Restzeit" },
+            { MovaBindingConstants.CHANNEL_SCALE_INHIBITOR_LEFT, "Number:Dimensionless", "consumable-channel",
+                    "Kalkschutz Rest" },
+            { MovaBindingConstants.CHANNEL_SCALE_INHIBITOR_TIME_LEFT, "Number:Time", "consumable-time-channel",
+                    "Kalkschutz Restzeit" },
             { MovaBindingConstants.CHANNEL_CLEAN_ROOMS, "String", "clean-rooms-channel", "Räume reinigen" },
             { MovaBindingConstants.CHANNEL_CLEAN_ZONE, "String", "clean-zone-channel", "Zonen reinigen" },
             { MovaBindingConstants.CHANNEL_CLEAN_SPOT, "String", "clean-spot-channel", "Punkte reinigen" },
@@ -130,10 +137,12 @@ public class MovaVacuumHandler extends BaseThingHandler {
             { MovaStation.CHANNEL_ROOM_ZONES, "String", "room-zones-channel", "Raum-Koordinaten" },
             { MovaStation.CHANNEL_ROBOT_POSITION, "String", "robot-position-channel", "Roboter-Position" },
             { MovaBindingConstants.CHANNEL_MAP_COMMAND, "String", "map-command-channel", "Karten-Befehl" },
-            { MovaBindingConstants.CHANNEL_ROOM_PROGRESS, "String", "room-progress-channel", "Reinigungsfortschritt je Raum" },
+            { MovaBindingConstants.CHANNEL_ROOM_PROGRESS, "String", "room-progress-channel",
+                    "Reinigungsfortschritt je Raum" },
             { MovaBindingConstants.CHANNEL_CURRENT_ROOM, "String", "current-room-channel", "Aktueller Raum" },
             { MovaBindingConstants.CHANNEL_OBSTACLES, "String", "obstacles-channel", "Erkannte Hindernisse" },
-            { MovaBindingConstants.CHANNEL_OBSTACLE_IGNORE, "String", "obstacle-ignore-channel", "Hindernis ignorieren" },
+            { MovaBindingConstants.CHANNEL_OBSTACLE_IGNORE, "String", "obstacle-ignore-channel",
+                    "Hindernis ignorieren" },
             { MovaBindingConstants.CHANNEL_ROOMS, "String", "rooms-channel", "Räume" },
             { MovaBindingConstants.CHANNEL_MAP_REFRESH, "Switch", "map-refresh-channel", "Karte neu laden" },
             { MovaStation.CHANNEL_CLEANING_MODE, "String", "cleaning-mode-channel", "Reinigungsmodus" },
@@ -461,8 +470,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         try {
             updateState(channel, toState.apply(value));
         } catch (RuntimeException e) {
-            logger.warn("Could not update channel {} with value {}: {}", channel, value,
-                    e.toString(), e);
+            logger.warn("Could not update channel {} with value {}: {}", channel, value, e.toString(), e);
         }
     }
 
@@ -715,7 +723,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
         publishSettings();
     }
 
-
     /** Writes every changed setting to the DEBUG log (helps to map app switches). */
     private void logSettingChanges(Map<String, JsonElement> previousRaw, Map<String, Integer> previousAuto) {
         String authKey = MovaSettings.SIID_AUTO_SWITCH + "." + MovaSettings.PIID_AUTO_SWITCH;
@@ -770,8 +777,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
         Map<String, JsonElement> v = settingsRaw;
         push(MovaStation.CHANNEL_WATER_LEVEL, intValue(v, MovaStation.SIID_WETNESS, MovaStation.PIID_WETNESS),
                 x -> new DecimalType(x));
-        push(MovaStation.CHANNEL_CHARGE_LIMIT, intValue(v, MovaStation.SIID_CHARGE_LIMIT, MovaStation.PIID_CHARGE_LIMIT),
-                x -> new DecimalType(x));
+        push(MovaStation.CHANNEL_CHARGE_LIMIT,
+                intValue(v, MovaStation.SIID_CHARGE_LIMIT, MovaStation.PIID_CHARGE_LIMIT), x -> new DecimalType(x));
         publishOffPeak();
         for (MovaStation.Sensor sensor : MovaStation.SENSORS) {
             Integer sv = intValue(v, sensor.siid, sensor.piid);
@@ -811,7 +818,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
                     push(d.channel, value, x -> new StringType(d.nameOf(x == 6 ? 2 : x)));
                 }
             } else if (d.names != null) {
-                push(d.channel, value, x -> new StringType(d.nameOf(d.kind == MovaSettings.Kind.AUTO ? Math.abs(x) : x)));
+                push(d.channel, value,
+                        x -> new StringType(d.nameOf(d.kind == MovaSettings.Kind.AUTO ? Math.abs(x) : x)));
             } else if (d.kind == MovaSettings.Kind.AI_BIT) {
                 push(d.channel, value, x -> (x & d.bit) != 0 ? OnOffType.ON : OnOffType.OFF);
             } else if (d.kind == MovaSettings.Kind.AUTO) {
@@ -851,8 +859,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 || d.channel.equals(MovaSettings.CHANNEL_DYNAMIC_OBSTACLE))) {
             Integer avoidance = intValue(settingsRaw, 4, 21);
             if (avoidance != null && avoidance == 0) {
-                logger.warn("Channel {} can only be switched on while smart obstacle avoidance "
-                        + "(channel {}) is active", d.channel, MovaSettings.CHANNEL_OBSTACLE_AVOIDANCE);
+                logger.warn(
+                        "Channel {} can only be switched on while smart obstacle avoidance " + "(channel {}) is active",
+                        d.channel, MovaSettings.CHANNEL_OBSTACLE_AVOIDANCE);
                 return false;
             }
         }
@@ -867,8 +876,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             case AI_BIT:
                 Integer current = intValue(settingsRaw, MovaSettings.SIID_AI, MovaSettings.PIID_AI);
                 if (current == null) {
-                    logger.warn("AI settings (4/22) were not reported as a number, channel {} not writable",
-                            d.channel);
+                    logger.warn("AI settings (4/22) were not reported as a number, channel {} not writable", d.channel);
                     return false;
                 }
                 // Write to the shared bit field one after the other and update the value locally right away,
@@ -886,8 +894,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 }
             default:
                 if (!settingsRaw.containsKey(d.siid + "." + d.piid)) {
-                    logger.warn("Setting {}.{} was not reported by the device and is not written", d.siid,
-                            d.piid);
+                    logger.warn("Setting {}.{} was not reported by the device and is not written", d.siid, d.piid);
                     return false;
                 }
                 return api.setProperty(did, d.siid, d.piid, on);
@@ -930,7 +937,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
         ok &= api.setProperty(did, 4, 36, code);
         return ok;
     }
-
 
     /** Loads the map from the cloud and publishes the room list. Runs in the background. */
     private void loadMap(MovaCloudApi api) {
@@ -978,7 +984,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
             mapLoading.set(false);
         }
     }
-
 
     /** Cleaning history from the status events (4.1) of the cloud, as in the reference (Tasshack). */
     private void loadHistory(MovaCloudApi api) {
@@ -1115,7 +1120,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 if (p.has("abnormal_end")) {
                     JsonArray ab = JsonParser.parseString(p.get("abnormal_end").getAsString()).getAsJsonArray();
                     if (ab.size() > 0 && ab.get(0).getAsInt() != 0) {
-                        sb.append(MovaI18n.t(" | Abbruchgrund ", " | interrupted: ")).append(MovaErrors.interruptReason(ab.get(0).getAsInt()));
+                        sb.append(MovaI18n.t(" | Abbruchgrund ", " | interrupted: "))
+                                .append(MovaErrors.interruptReason(ab.get(0).getAsInt()));
                     }
                 }
             } catch (RuntimeException e) {
@@ -1180,7 +1186,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
         updateState(MovaStation.CHANNEL_ROBOT_POSITION, new StringType(robotPositionText(result)));
         int[] rp = result.robot;
         String cr = rp != null && rp.length >= 2 ? roomAt(result, rp[0], rp[1]) : null;
-        updateState(MovaBindingConstants.CHANNEL_CURRENT_ROOM, new StringType(cr != null ? cr : MovaI18n.t("unbekannt", "unknown")));
+        updateState(MovaBindingConstants.CHANNEL_CURRENT_ROOM,
+                new StringType(cr != null ? cr : MovaI18n.t("unbekannt", "unknown")));
         updateState(MovaBindingConstants.CHANNEL_OBSTACLES, new StringType(obstaclesText(result)));
         updateState(MovaBindingConstants.CHANNEL_ROOM_PROGRESS, new StringType(roomProgressText(result)));
         publishMapImage(result);
@@ -1216,7 +1223,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-    private static final String[] MODE_TEXT = { "Saugen", "Wischen", "Saugen und Wischen", "Erst Saugen, dann Wischen" };
+    private static final String[] MODE_TEXT = { "Saugen", "Wischen", "Saugen und Wischen",
+            "Erst Saugen, dann Wischen" };
     private static final String[] MODE_TEXT_EN = { "Vacuum", "Mop", "Vacuum and mop", "Mop after vacuum" };
     private static final String[] WATER_TEXT = { "", "niedrig", "mittel", "hoch" };
     private static final String[] WATER_TEXT_EN = { "", "low", "medium", "high" };
@@ -1251,7 +1259,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
             if (wetness != null) {
                 sb.append(MovaI18n.t(" | Wasser Stufe ", " | water level ")).append(wetness);
             } else if (water != null && water >= 1 && water <= 3) {
-                sb.append(MovaI18n.t(" | Wasser ", " | water ")).append(MovaI18n.t(WATER_TEXT[water], WATER_TEXT_EN[water]));
+                sb.append(MovaI18n.t(" | Wasser ", " | water "))
+                        .append(MovaI18n.t(WATER_TEXT[water], WATER_TEXT_EN[water]));
             }
             if (r.times != null) {
                 sb.append(" | ").append(r.times).append("x");
@@ -1319,8 +1328,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
         int updated = (raw & ~3) | code;
         logger.debug("Cleaning mode {}: raw {} -> {}", value, raw, updated);
-        return api.setProperty(did, MovaBindingConstants.SIID_VACUUM, MovaBindingConstants.PIID_CLEANING_MODE,
-                updated);
+        return api.setProperty(did, MovaBindingConstants.SIID_VACUUM, MovaBindingConstants.PIID_CLEANING_MODE, updated);
     }
 
     private boolean handleWaterLevel(MovaCloudApi api, Command command) throws MovaCloudException {
@@ -1335,8 +1343,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
             return false;
         }
         if (level < MovaStation.MIN_WETNESS || level > MovaStation.MAX_WETNESS) {
-            logger.warn("Water level must be between {} and {}: {}", MovaStation.MIN_WETNESS,
-                    MovaStation.MAX_WETNESS, level);
+            logger.warn("Water level must be between {} and {}: {}", MovaStation.MIN_WETNESS, MovaStation.MAX_WETNESS,
+                    level);
             return false;
         }
         return api.setProperty(did, MovaStation.SIID_WETNESS, MovaStation.PIID_WETNESS, level);
@@ -1383,7 +1391,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
         try {
             if (cfg.has("enable")) {
-                updateState(MovaStation.CHANNEL_OFF_PEAK, (cfg.get("enable").getAsBoolean() ? OnOffType.ON : OnOffType.OFF));
+                updateState(MovaStation.CHANNEL_OFF_PEAK,
+                        (cfg.get("enable").getAsBoolean() ? OnOffType.ON : OnOffType.OFF));
             }
             if (cfg.has("startTime")) {
                 updateState(MovaStation.CHANNEL_OFF_PEAK_START, new StringType(cfg.get("startTime").getAsString()));
@@ -1500,8 +1509,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private boolean handleReset(MovaCloudApi api, String value) throws MovaCloudException {
         MovaStation.Reset reset = MovaStation.RESETS.get(value.trim().toLowerCase(Locale.ROOT));
         if (reset == null) {
-            logger.warn("Unknown consumable '{}' (allowed: {})", value,
-                    String.join(", ", MovaStation.RESETS.keySet()));
+            logger.warn("Unknown consumable '{}' (allowed: {})", value, String.join(", ", MovaStation.RESETS.keySet()));
             return false;
         }
         logger.info("Resetting consumable '{}'", value);
@@ -1555,8 +1563,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
         if (ts != null && ts.isJsonPrimitive()) {
             try {
                 long ms = ts.getAsLong();
-                sb.append(MovaI18n.t(" | Stand ", " | as of ")).append(java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss")
-                        .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())));
+                sb.append(MovaI18n.t(" | Stand ", " | as of "))
+                        .append(java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss")
+                                .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())));
             } catch (RuntimeException e) {
                 // timestamp not readable: leave it out
             }
@@ -1624,8 +1633,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             }
             sb.append(room.id).append(": ").append(room.name).append(" | Zone ").append(x1).append(',').append(y1)
                     .append(',').append(x2).append(',').append(y2).append(MovaI18n.t(" | Mitte ", " | centre "))
-                    .append(r.left + c[0] * r.grid + r.grid / 2).append(',')
-                    .append(r.top + c[1] * r.grid + r.grid / 2);
+                    .append(r.left + c[0] * r.grid + r.grid / 2).append(',').append(r.top + c[1] * r.grid + r.grid / 2);
         }
         return sb.toString();
     }
@@ -1702,8 +1710,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
     /** Reads the shortcuts of the robot (property 4.48: JSON list with id, Base64 name and state). */
     private void loadShortcuts(MovaCloudApi api) {
         try {
-            List<JsonObject> props = api.getProperties(did, new int[][] { { MovaBindingConstants.SIID_VACUUM,
-                    MovaBindingConstants.PIID_SHORTCUTS } });
+            List<JsonObject> props = api.getProperties(did,
+                    new int[][] { { MovaBindingConstants.SIID_VACUUM, MovaBindingConstants.PIID_SHORTCUTS } });
             if (props == null || props.isEmpty()) {
                 return;
             }
@@ -1862,7 +1870,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return api.setProperty(did, MovaBindingConstants.SIID_VACUUM, MovaBindingConstants.PIID_REMOTE_CONTROL, json);
     }
 
-
     /**
      * Spot cleaning (about 1.5 m² around the point). Syntax: {@code x,y[@times=1-3/suction=quiet..turbo/water=1-3]},
      * several points separated by ';'. Coordinates in map units (mm).
@@ -1915,7 +1922,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
         logger.debug("Room cleaning: {}", json);
         return api.sendAction(did, MovaBindingConstants.SIID_VACUUM, MovaBindingConstants.AIID_START_CUSTOM, in);
     }
-
 
     /** Reads "cleanset" (room id -> [suction, water, repeats, order, mode, mop setting, ...]). */
     private static @Nullable JsonObject parseCleanset(JsonObject json) {
@@ -2048,8 +2054,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                             wantedOrder.put(id, n);
                         }
                         default -> {
-                            logger.warn("Unknown room setting '{}' (allowed: times, suction, mode, water, order)",
-                                    opt);
+                            logger.warn("Unknown room setting '{}' (allowed: times, suction, mode, water, order)", opt);
                             return false;
                         }
                     }
@@ -2336,7 +2341,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 try {
                     int id = item.getAsJsonArray().get(0).getAsInt();
                     MovaMap.Room room = roomsById.get(id);
-                    names.append(names.length() > 0 ? ", " : "").append(room != null ? room.name : MovaI18n.t("Raum ", "Room ") + id);
+                    names.append(names.length() > 0 ? ", " : "")
+                            .append(room != null ? room.name : MovaI18n.t("Raum ", "Room ") + id);
                 } catch (RuntimeException ex) {
                     // unreadable entry: skip
                 }
@@ -2350,24 +2356,26 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     private static final Map<Integer, String> OBSTACLE_NAMES = Map.ofEntries(Map.entry(128, "Station"),
-            Map.entry(129, "Waage"), Map.entry(130, "Kabel/Faden"), Map.entry(131, "Kabel"), Map.entry(132, "Spielzeug"),
-            Map.entry(133, "Schuhe"), Map.entry(134, "Socke"), Map.entry(135, "Kot"), Map.entry(136, "Mülleimer"),
-            Map.entry(137, "Stoff"), Map.entry(138, "Steckdosenleiste"), Map.entry(139, "Flüssigkeitsfleck"),
-            Map.entry(142, "Hindernis"), Map.entry(158, "Haustier"), Map.entry(163, "Reinigungsgeräte"),
-            Map.entry(169, "Fleck"), Map.entry(200, "Blockierter Raum"), Map.entry(201, "Möbel (Festfahrgefahr)"),
-            Map.entry(202, "Nicht reinigbarer Fleck"), Map.entry(204, "Möbelbein"), Map.entry(205, "Große Partikel"),
-            Map.entry(206, "Getrockneter Fleck"), Map.entry(209, "Futternapf"), Map.entry(210, "Tierbett"),
-            Map.entry(225, "Haare"), Map.entry(226, "Papier"), Map.entry(229, "Sonstiges"));
+            Map.entry(129, "Waage"), Map.entry(130, "Kabel/Faden"), Map.entry(131, "Kabel"),
+            Map.entry(132, "Spielzeug"), Map.entry(133, "Schuhe"), Map.entry(134, "Socke"), Map.entry(135, "Kot"),
+            Map.entry(136, "Mülleimer"), Map.entry(137, "Stoff"), Map.entry(138, "Steckdosenleiste"),
+            Map.entry(139, "Flüssigkeitsfleck"), Map.entry(142, "Hindernis"), Map.entry(158, "Haustier"),
+            Map.entry(163, "Reinigungsgeräte"), Map.entry(169, "Fleck"), Map.entry(200, "Blockierter Raum"),
+            Map.entry(201, "Möbel (Festfahrgefahr)"), Map.entry(202, "Nicht reinigbarer Fleck"),
+            Map.entry(204, "Möbelbein"), Map.entry(205, "Große Partikel"), Map.entry(206, "Getrockneter Fleck"),
+            Map.entry(209, "Futternapf"), Map.entry(210, "Tierbett"), Map.entry(225, "Haare"), Map.entry(226, "Papier"),
+            Map.entry(229, "Sonstiges"));
 
     private static final Map<Integer, String> OBSTACLE_NAMES_EN = Map.ofEntries(Map.entry(128, "Base station"),
             Map.entry(129, "Scale"), Map.entry(130, "Thread/cord"), Map.entry(131, "Wire"), Map.entry(132, "Toy"),
             Map.entry(133, "Shoes"), Map.entry(134, "Sock"), Map.entry(135, "Poop"), Map.entry(136, "Trash can"),
             Map.entry(137, "Fabric"), Map.entry(138, "Power strip"), Map.entry(139, "Liquid stain"),
             Map.entry(142, "Obstacle"), Map.entry(158, "Pet"), Map.entry(163, "Cleaning tools"),
-            Map.entry(169, "Stain"), Map.entry(200, "Blocked room"), Map.entry(201, "Furniture (risk of getting stuck)"),
-            Map.entry(202, "Uncleanable stain"), Map.entry(204, "Furniture leg"), Map.entry(205, "Large particles"),
-            Map.entry(206, "Dried stain"), Map.entry(209, "Pet bowl"), Map.entry(210, "Pet bed"),
-            Map.entry(225, "Hair"), Map.entry(226, "Paper"), Map.entry(229, "Other"));
+            Map.entry(169, "Stain"), Map.entry(200, "Blocked room"),
+            Map.entry(201, "Furniture (risk of getting stuck)"), Map.entry(202, "Uncleanable stain"),
+            Map.entry(204, "Furniture leg"), Map.entry(205, "Large particles"), Map.entry(206, "Dried stain"),
+            Map.entry(209, "Pet bowl"), Map.entry(210, "Pet bed"), Map.entry(225, "Hair"), Map.entry(226, "Paper"),
+            Map.entry(229, "Other"));
 
     /** Obstacles from ai_obstacle of the map, numbered as in the reference (from 1). */
     private List<JsonArray> obstacleList(MovaMap.Result r) {
@@ -2414,8 +2422,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
             sb.append(n++).append(": ")
                     .append(MovaI18n.isGerman() ? OBSTACLE_NAMES.getOrDefault(type, "Hindernis")
                             : OBSTACLE_NAMES_EN.getOrDefault(type, "Obstacle"))
-                    .append(MovaI18n.t(" bei ", " at "))
-                    .append((int) o.get(0).getAsDouble()).append(',').append((int) o.get(1).getAsDouble());
+                    .append(MovaI18n.t(" bei ", " at ")).append((int) o.get(0).getAsDouble()).append(',')
+                    .append((int) o.get(1).getAsDouble());
             if (status == 1) {
                 sb.append(MovaI18n.t(" (ignoriert)", " (ignored)"));
             } else if (status == 2) {

@@ -126,8 +126,10 @@ public final class MovaErrors {
         m.put(98, "Roboter steckt aufgrund von Rutschen fest.");
         m.put(99, "Roboter rutscht auf dem Teppich");
         m.put(101, "Der Staubsaugerbeutel ist voll, oder der Luftkanal ist verstopft.");
-        m.put(102, "Die obere Abdeckung der Ladestation ist nicht geschlossen, oder der Staubsaugerbeutel ist nicht installiert.");
-        m.put(103, "Die obere Abdeckung der Ladestation ist nicht geschlossen, oder der Staubsaugerbeutel ist nicht installiert.");
+        m.put(102,
+                "Die obere Abdeckung der Ladestation ist nicht geschlossen, oder der Staubsaugerbeutel ist nicht installiert.");
+        m.put(103,
+                "Die obere Abdeckung der Ladestation ist nicht geschlossen, oder der Staubsaugerbeutel ist nicht installiert.");
         m.put(104, "Der Staubsaugerbeutel ist voll, oder der Luftkanal ist verstopft.");
         m.put(105, "Der Frischwassertank ist nicht installiert.");
         m.put(106, "Der Schmutzwassertank ist voll oder nicht installiert.");

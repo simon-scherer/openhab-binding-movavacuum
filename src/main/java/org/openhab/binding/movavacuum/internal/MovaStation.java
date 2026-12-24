@@ -201,7 +201,8 @@ public final class MovaStation {
                 names("idle", "draining", "draining_success", "draining_failed")));
         l.add(new Sensor("drying-progress", "Number:Dimensionless", "station-percent-channel", "Trocknungsfortschritt",
                 Kind.PERCENT, 4, 64, null));
-        l.add(new Sensor("mop-in-station", "Switch", "station-flag-channel", "Mopp in Station", Kind.FLAG, 4, 52, null));
+        l.add(new Sensor("mop-in-station", "Switch", "station-flag-channel", "Mopp in Station", Kind.FLAG, 4, 52,
+                null));
         return l;
     }
 

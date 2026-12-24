@@ -50,9 +50,9 @@ public final class MovaMap {
     /** AES initialisation vector (IV) per model, taken from the reference integration. */
     private static final Map<String, String> IV_BY_MODEL = Map.of("r2582a", "NRwnBj5FsNPgBNbT");
 
-    private static final String[] TYPE_NAMES = { "Raum", "Wohnzimmer", "Hauptschlafzimmer", "Arbeitszimmer",
-            "Küche", "Esszimmer", "Badezimmer", "Balkon", "Flur", "Hauswirtschaftsraum", "Ankleidezimmer",
-            "Besprechungsraum", "Büro", "Fitnessbereich", "Freizeitbereich", "Zweites Schlafzimmer" };
+    private static final String[] TYPE_NAMES = { "Raum", "Wohnzimmer", "Hauptschlafzimmer", "Arbeitszimmer", "Küche",
+            "Esszimmer", "Badezimmer", "Balkon", "Flur", "Hauswirtschaftsraum", "Ankleidezimmer", "Besprechungsraum",
+            "Büro", "Fitnessbereich", "Freizeitbereich", "Zweites Schlafzimmer" };
     private static final String[] TYPE_NAMES_EN = { "Room", "Living Room", "Primary Bedroom", "Study", "Kitchen",
             "Dining Hall", "Bathroom", "Balcony", "Corridor", "Utility Room", "Closet", "Meeting Room", "Office",
             "Fitness Area", "Recreation Area", "Secondary Bedroom" };
@@ -126,8 +126,7 @@ public final class MovaMap {
          */
         public boolean version3;
 
-        Result(int mapId, int frameId, int width, int height, JsonObject json, List<Room> rooms,
-                List<Room> unmapped) {
+        Result(int mapId, int frameId, int width, int height, JsonObject json, List<Room> rooms, List<Room> unmapped) {
             this.unmapped = unmapped;
             this.mapId = mapId;
             this.frameId = frameId;
@@ -154,8 +153,7 @@ public final class MovaMap {
      * @param keyIn key from the object name ("path,key") or null
      * @param iv AES initialisation vector (16 characters), only needed for encrypted maps
      */
-    public static Result decode(String rawIn, @Nullable String keyIn, @Nullable String iv)
-            throws MovaCloudException {
+    public static Result decode(String rawIn, @Nullable String keyIn, @Nullable String iv) throws MovaCloudException {
         String raw = rawIn.trim().replace('_', '/').replace('-', '+');
         if (raw.length() < 3) {
             throw new MovaCloudException("Map data too short", null);
@@ -171,8 +169,7 @@ public final class MovaMap {
         if (key != null) {
             if (iv == null || iv.getBytes(StandardCharsets.UTF_8).length != 16) {
                 throw new MovaCloudException(
-                        "Map is encrypted, but no map key (IV, 16 characters) is known for this model",
-                        null);
+                        "Map is encrypted, but no map key (IV, 16 characters) is known for this model", null);
             }
             data = decrypt(data, key, iv);
         }
@@ -337,8 +334,7 @@ public final class MovaMap {
             }
             return out.toByteArray();
         } catch (DataFormatException e) {
-            throw new MovaCloudException(
-                    "Could not decompress the map data (wrong key/IV?): " + e.getMessage(), e);
+            throw new MovaCloudException("Could not decompress the map data (wrong key/IV?): " + e.getMessage(), e);
         } finally {
             inflater.end();
         }
@@ -361,7 +357,8 @@ public final class MovaMap {
         Map<Integer, Integer> order = idMap(json.get("cleanareaorder"));
         Map<Integer, Integer> lastTimes = idMap(json.get("area_complete_clean_time"));
         for (Room r : rooms) {
-            if (cleanset != null && cleanset.has(String.valueOf(r.id)) && cleanset.get(String.valueOf(r.id)).isJsonArray()) {
+            if (cleanset != null && cleanset.has(String.valueOf(r.id))
+                    && cleanset.get(String.valueOf(r.id)).isJsonArray()) {
                 com.google.gson.JsonArray a = cleanset.getAsJsonArray(String.valueOf(r.id));
                 r.suction = arrInt(a, 0);
                 Integer water = arrInt(a, 1);

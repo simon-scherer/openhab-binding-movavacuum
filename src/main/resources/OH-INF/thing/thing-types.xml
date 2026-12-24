@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<thing:thing-descriptions xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" bindingId="movavacuum" xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+<thing:thing-descriptions xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" bindingId="movavacuum"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
 
 	<bridge-type id="account">
 		<label>Mova/Dreame Account</label>
-		<description>Cloud account connection to the DreameHome/Mova cloud. After login, the device ID (did) is written to the openHAB log.</description>
+		<description>Cloud account connection to the DreameHome/Mova cloud. After login, the device ID (did) is written to the
+			openHAB log.</description>
 		<config-description>
 			<parameter name="username" type="text" required="true">
 				<label>Username</label>
@@ -26,7 +29,8 @@
 			</parameter>
 			<parameter name="country" type="text" required="false">
 				<label>Region</label>
-				<description>Cloud region of the account. Mova: eu, cn, us, sg, kr. Dreame: eu, cn, us, ru, sg, kr, by. Trouver: eu, us, ru, sg. If the login fails or the device list stays empty, try another region.</description>
+				<description>Cloud region of the account. Mova: eu, cn, us, sg, kr. Dreame: eu, cn, us, ru, sg, kr, by. Trouver: eu,
+					us, ru, sg. If the login fails or the device list stays empty, try another region.</description>
 				<default>eu</default>
 				<options>
 					<option value="eu">eu (Europe)</option>
@@ -48,26 +52,28 @@
 
 	<thing-type id="vacuum">
 		<supported-bridge-type-refs>
-			<bridge-type-ref id="account" />
+			<bridge-type-ref id="account"/>
 		</supported-bridge-type-refs>
 		<label>Mova/Dreame Robot Vacuum</label>
 		<description>A single Mova/Dreame robot vacuum (e.g. Mova V50 Ultra), connected via the account bridge.</description>
 		<channels>
-			<channel id="state" typeId="state-channel" />
-			<channel id="status" typeId="status-channel" />
-			<channel id="battery" typeId="battery-channel" />
-			<channel id="charging" typeId="charging-channel" />
-			<channel id="error" typeId="error-channel" />
-			<channel id="command" typeId="command-channel" />
+			<channel id="state" typeId="state-channel"/>
+			<channel id="status" typeId="status-channel"/>
+			<channel id="battery" typeId="battery-channel"/>
+			<channel id="charging" typeId="charging-channel"/>
+			<channel id="error" typeId="error-channel"/>
+			<channel id="command" typeId="command-channel"/>
 		</channels>
 		<config-description>
 			<parameter name="did" type="text" required="true">
 				<label>Device ID (did)</label>
-				<description>The device ID (did) of the vacuum. It is written to the openHAB log as soon as the account bridge is online (line "Mova/Dreame device found").</description>
+				<description>The device ID (did) of the vacuum. It is written to the openHAB log as soon as the account bridge is
+					online (line "Mova/Dreame device found").</description>
 			</parameter>
 			<parameter name="settingsInterval" type="integer" required="false" unit="s">
 				<label>Settings Polling Interval</label>
-				<description>How often (in seconds, at least 10) the settings are polled so that changes made in the app show up in openHAB quickly.</description>
+				<description>How often (in seconds, at least 10) the settings are polled so that changes made in the app show up in
+					openHAB quickly.</description>
 				<default>20</default>
 			</parameter>
 			<parameter name="mapKey" type="text" required="false">
@@ -77,7 +83,8 @@
 			</parameter>
 			<parameter name="mapRotation" type="integer" required="false">
 				<label>Rotate Map</label>
-				<description>Clockwise rotation of the map image: -1 = automatic (value stored in the map), otherwise 0, 90, 180 or 270 degrees.</description>
+				<description>Clockwise rotation of the map image: -1 = automatic (value stored in the map), otherwise 0, 90, 180 or
+					270 degrees.</description>
 				<default>-1</default>
 				<options>
 					<option value="-1">Automatic</option>
@@ -124,33 +131,33 @@
 		<item-type>String</item-type>
 		<label>State</label>
 		<description>Overall state of the vacuum (sweeping, idle, paused, error, returning, charging, mopping, ...).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="status-channel">
 		<item-type>Number</item-type>
 		<label>Status Code</label>
 		<description>Raw status property value (siid 4 / piid 1) for diagnostics.</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="battery-channel">
 		<item-type>Number:Dimensionless</item-type>
 		<label>Battery Level</label>
-		<state readOnly="true" pattern="%d %%" />
+		<state readOnly="true" pattern="%d %%"/>
 	</channel-type>
 
 	<channel-type id="charging-channel">
 		<item-type>Switch</item-type>
 		<label>Charging</label>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="error-channel">
 		<item-type>Number</item-type>
 		<label>Error Code</label>
 		<description>0 = no error. Values as in DreameVacuumErrorCode of the Tasshack reference implementation.</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="command-channel">
@@ -186,74 +193,74 @@
 		<item-type>Number:Dimensionless</item-type>
 		<label>Volume</label>
 		<description>Voice volume in percent (0 to 100).</description>
-		<state min="0" max="100" step="5" pattern="%d %%" />
+		<state min="0" max="100" step="5" pattern="%d %%"/>
 	</channel-type>
 
 	<channel-type id="dnd-channel">
 		<item-type>Switch</item-type>
 		<label>Do Not Disturb</label>
 		<description>Do not disturb is active (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="cleaning-mode-raw-channel">
 		<item-type>Number</item-type>
 		<label>Cleaning Mode (raw)</label>
 		<description>Raw packed value (siid 4 / piid 23) for diagnostics.</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="water-raw-channel">
 		<item-type>Number</item-type>
 		<label>Water Level (raw)</label>
 		<description>Raw value (siid 4 / piid 5) for diagnostics.</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="cleaning-time-channel">
 		<item-type>Number:Time</item-type>
 		<label>Cleaning Time</label>
 		<description>Duration of the current/last cleaning.</description>
-		<state readOnly="true" pattern="%d %unit%" />
+		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="cleaned-area-channel">
 		<item-type>Number:Area</item-type>
 		<label>Cleaned Area</label>
 		<description>Area of the current/last cleaning.</description>
-		<state readOnly="true" pattern="%d %unit%" />
+		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="total-cleaning-time-channel">
 		<item-type>Number:Time</item-type>
 		<label>Total Cleaning Time</label>
-		<state readOnly="true" pattern="%d %unit%" />
+		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="total-cleaned-area-channel">
 		<item-type>Number:Area</item-type>
 		<label>Total Cleaned Area</label>
-		<state readOnly="true" pattern="%d %unit%" />
+		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="cleaning-count-channel">
 		<item-type>Number</item-type>
 		<label>Cleaning Count</label>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="consumable-channel">
 		<item-type>Number:Dimensionless</item-type>
 		<label>Consumable Left</label>
 		<description>Remaining lifetime in percent (updated every few minutes).</description>
-		<state readOnly="true" pattern="%d %%" />
+		<state readOnly="true" pattern="%d %%"/>
 	</channel-type>
 
 	<channel-type id="consumable-time-channel">
 		<item-type>Number:Time</item-type>
 		<label>Time Left</label>
 		<description>Remaining time in hours (updated every few minutes).</description>
-		<state readOnly="true" pattern="%d %unit%" />
+		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="setting-switch-channel">
@@ -410,7 +417,7 @@
 		<item-type>Number</item-type>
 		<label>Charge Limit</label>
 		<description>Battery level up to which the robot charges (property 28/47, 80 to 100 percent).</description>
-		<state min="80" max="100" step="1" pattern="%d %%" />
+		<state min="80" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
 
 	<channel-type id="off-peak-time-channel">
@@ -423,7 +430,7 @@
 		<item-type>String</item-type>
 		<label>Rooms</label>
 		<description>Rooms of the map as list "number: name" (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="map-refresh-channel">
@@ -435,13 +442,15 @@
 	<channel-type id="clean-rooms-channel">
 		<item-type>String</item-type>
 		<label>Clean Rooms</label>
-		<description>Rooms separated by comma, number or name (e.g. 1,2 or Kitchen@times=2/suction=strong/water=3). Without options: current suction and water level, once. Option room uses the room settings stored in the app.</description>
+		<description>Rooms separated by comma, number or name (e.g. 1,2 or Kitchen@times=2/suction=strong/water=3). Without
+			options: current suction and water level, once. Option room uses the room settings stored in the app.</description>
 	</channel-type>
 
 	<channel-type id="clean-zone-channel">
 		<item-type>String</item-type>
 		<label>Clean Zones</label>
-		<description>Zones as x1,y1,x2,y2 in map units (mm), several separated by semicolon, optionally with options, e.g. -1000,-500,2000,1500@times=2/suction=strong/water=2. Without options: current suction and water level, once.</description>
+		<description>Zones as x1,y1,x2,y2 in map units (mm), several separated by semicolon, optionally with options, e.g.
+			-1000,-500,2000,1500@times=2/suction=strong/water=2. Without options: current suction and water level, once.</description>
 	</channel-type>
 
 	<channel-type id="cleaning-mode-channel">
@@ -462,28 +471,28 @@
 		<item-type>Number</item-type>
 		<label>Mop Water Level</label>
 		<description>Water level when mopping (1 to 32, property 28/1).</description>
-		<state min="1" max="32" step="1" pattern="%d" />
+		<state min="1" max="32" step="1" pattern="%d"/>
 	</channel-type>
 
 	<channel-type id="station-status-channel">
 		<item-type>String</item-type>
 		<label>Station Status</label>
 		<description>Status of the base station as text (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="station-percent-channel">
 		<item-type>Number:Dimensionless</item-type>
 		<label>Station Percentage</label>
 		<description>Percentage value of the base station (read only).</description>
-		<state readOnly="true" pattern="%d %unit%" />
+		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="station-flag-channel">
 		<item-type>Switch</item-type>
 		<label>Station Flag</label>
 		<description>Yes/no status of the base station (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="base-command-channel">
@@ -509,7 +518,8 @@
 	<channel-type id="reset-consumable-channel">
 		<item-type>String</item-type>
 		<label>Reset Consumable</label>
-		<description>Resets the counter after replacement: main_brush, side_brush, filter, sensor, wheel, scale_inhibitor, washboard.</description>
+		<description>Resets the counter after replacement: main_brush, side_brush, filter, sensor, wheel, scale_inhibitor,
+			washboard.</description>
 		<command>
 			<options>
 				<option value="main_brush">Main brush</option>
@@ -551,48 +561,53 @@
 	<channel-type id="room-settings-channel">
 		<item-type>String</item-type>
 		<label>Change Room Settings</label>
-		<description>Write settings per room, e.g. "Kitchen@times=2/suction=strong/water=2/mode=sweeping_and_mopping/order=1, 9@times=1". Options: times 1-3, suction quiet/standard/strong/turbo, water 1-3, mode sweeping/mopping/sweeping_and_mopping, order = position in the cleaning sequence. Only while docked.</description>
+		<description>Write settings per room, e.g. "Kitchen@times=2/suction=strong/water=2/mode=sweeping_and_mopping/order=1,
+			9@times=1". Options: times 1-3, suction quiet/standard/strong/turbo, water 1-3, mode
+			sweeping/mopping/sweeping_and_mopping, order = position in the cleaning sequence. Only while docked.</description>
 	</channel-type>
 
 	<channel-type id="error-text-channel">
 		<item-type>String</item-type>
 		<label>Error Text</label>
 		<description>Description of the current error code (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="last-cleaning-channel">
 		<item-type>String</item-type>
 		<label>Last Cleaning</label>
 		<description>One line about the last cleaning: start, duration, area, result (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="cleaning-history-channel">
 		<item-type>String</item-type>
 		<label>Cleaning History</label>
 		<description>The last 10 cleanings, one line per run, newest first (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="clean-spot-channel">
 		<item-type>String</item-type>
 		<label>Clean Spots</label>
-		<description>Points as x,y in map units (mm), several separated by semicolon, optionally with options, e.g. 700,-1500@times=2/suction=quiet/water=2. About 1.5 m² around the point are cleaned.</description>
+		<description>Points as x,y in map units (mm), several separated by semicolon, optionally with options, e.g.
+			700,-1500@times=2/suction=quiet/water=2. About 1.5 m² around the point are cleaned.</description>
 	</channel-type>
 
 	<channel-type id="room-zones-channel">
 		<item-type>String</item-type>
 		<label>Room Coordinates</label>
-		<description>One line per room: bounding rectangle (zone x1,y1,x2,y2) and a safely reachable point near the room centre in map units (mm), read only. For use with zone and spot cleaning.</description>
-		<state readOnly="true" />
+		<description>One line per room: bounding rectangle (zone x1,y1,x2,y2) and a safely reachable point near the room
+			centre in map units (mm), read only. For use with zone and spot cleaning.</description>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="robot-position-channel">
 		<item-type>String</item-type>
 		<label>Robot Position</label>
-		<description>Position of the robot (x,y in mm) with room, station and timestamp of the last map (read only). During cleaning and return the map is reloaded every minute.</description>
-		<state readOnly="true" />
+		<description>Position of the robot (x,y in mm) with room, station and timestamp of the last map (read only). During
+			cleaning and return the map is reloaded every minute.</description>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="go-to-channel">
@@ -604,14 +619,15 @@
 	<channel-type id="remote-control-channel">
 		<item-type>String</item-type>
 		<label>Remote Control</label>
-		<description>One step: forward, backward, left, right, stop or rotation,velocity (rotation -360..360, velocity -600..600).</description>
+		<description>One step: forward, backward, left, right, stop or rotation,velocity (rotation -360..360, velocity
+			-600..600).</description>
 	</channel-type>
 
 	<channel-type id="shortcuts-channel">
 		<item-type>String</item-type>
 		<label>Shortcuts</label>
 		<description>One line per shortcut: number, name and "running" if active (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="shortcut-channel">
@@ -623,34 +639,36 @@
 	<channel-type id="room-edit-channel">
 		<item-type>String</item-type>
 		<label>Edit Rooms</label>
-		<description>Room@option, several rooms separated by semicolon, options separated by slash: name=new name, visible=on|off, floor=none|wood|tile, mop=A|B|C. Example: Utility@name=Utility room/floor=tile. Not during cleaning.</description>
+		<description>Room@option, several rooms separated by semicolon, options separated by slash: name=new name,
+			visible=on|off, floor=none|wood|tile, mop=A|B|C. Example: Utility@name=Utility room/floor=tile. Not during cleaning.</description>
 	</channel-type>
 
 	<channel-type id="map-command-channel">
 		<item-type>String</item-type>
 		<label>Map Command</label>
-		<description>rename:new name (rename the current map) or backup (back up the current map in the cloud). Not during cleaning.</description>
+		<description>rename:new name (rename the current map) or backup (back up the current map in the cloud). Not during
+			cleaning.</description>
 	</channel-type>
 
 	<channel-type id="room-progress-channel">
 		<item-type>String</item-type>
 		<label>Room Progress</label>
 		<description>Finished, skipped and pending rooms of the running job (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="current-room-channel">
 		<item-type>String</item-type>
 		<label>Current Room</label>
 		<description>Room the robot is in according to the last map (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="obstacles-channel">
 		<item-type>String</item-type>
 		<label>Detected Obstacles</label>
 		<description>One line per obstacle: number, type, position (mm), ignored if applicable (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="obstacle-ignore-channel">
@@ -663,20 +681,20 @@
 		<item-type>String</item-type>
 		<label>Room Settings</label>
 		<description>One line per room: mode, suction, water, repeats, order, last cleaning (read only).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="map-image-channel">
 		<item-type>Image</item-type>
 		<label>Map</label>
 		<description>Rendered map as PNG in the light theme (app style, transparent background).</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="map-image-dark-channel">
 		<item-type>Image</item-type>
 		<label>Map (dark)</label>
 		<description>Rendered map as PNG in the dark theme. Only rendered if an item is linked.</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 </thing:thing-descriptions>

@@ -51,8 +51,8 @@ public class MovaCommandsTest {
 
     @Test
     public void roomOptionUsesStoredRoomSettings() throws Exception {
-        MovaMap.Room stored = MovaMap.decode(TestMaps.encode(TestMaps.raw(TestMaps.roomsJson(), true)), null, null).rooms
-                .get(0);
+        MovaMap.Room stored = MovaMap.decode(TestMaps.encode(TestMaps.raw(TestMaps.roomsJson(), true)), null,
+                null).rooms.get(0);
         stored.times = 2;
         stored.suction = 3;
         stored.waterVolume = 1;
@@ -65,10 +65,8 @@ public class MovaCommandsTest {
     @Test
     public void unknownRoomAndOptionAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> MovaCommands.roomsJson("Keller", NAMES, Map.of(), 1, 2));
-        assertThrows(IllegalArgumentException.class,
-                () -> MovaCommands.roomsJson("7@speed=2", NAMES, Map.of(), 1, 2));
-        assertThrows(IllegalArgumentException.class,
-                () -> MovaCommands.roomsJson("7@times=x", NAMES, Map.of(), 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> MovaCommands.roomsJson("7@speed=2", NAMES, Map.of(), 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> MovaCommands.roomsJson("7@times=x", NAMES, Map.of(), 1, 2));
         assertThrows(IllegalArgumentException.class, () -> MovaCommands.roomsJson(" , ", NAMES, Map.of(), 1, 2));
     }
 

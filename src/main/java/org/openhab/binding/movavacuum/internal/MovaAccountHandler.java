@@ -64,8 +64,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
-        cloudApi = new MovaCloudApi(httpClient, config.username, config.password, config.accountType,
-                config.country);
+        cloudApi = new MovaCloudApi(httpClient, config.username, config.password, config.accountType, config.country);
         // While the bridge is not ONLINE, the login is retried every 2 minutes.
         loginJob = scheduler.scheduleWithFixedDelay(this::doLogin, 0, 120, TimeUnit.SECONDS);
     }
@@ -100,8 +99,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
                 logger.warn("The device list of the account is empty - check account type/region.");
             }
             for (DeviceRecord d : devices) {
-                logger.info("Mova/Dreame device found: did={} model={} name={}", d.did, d.model,
-                        d.getDisplayName());
+                logger.info("Mova/Dreame device found: did={} model={} name={}", d.did, d.model, d.getDisplayName());
             }
         } catch (MovaCloudException e) {
             logger.warn("Could not load the device list: {}", e.getMessage());
