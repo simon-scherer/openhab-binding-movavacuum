@@ -30,8 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Handler für die Account-Bridge: Login bei der Mova/DreameHome-Cloud, Bereitstellung des
- * {@link MovaCloudApi} für die Vacuum-Things und Auflistung der Geräte im Log (dort steht die "did").
+ * Handler of the account bridge: logs in to the Mova/DreameHome cloud, provides the
+ * {@link MovaCloudApi} for the vacuum things and lists the devices in the log (with their "did").
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -44,6 +44,12 @@ public class MovaAccountHandler extends BaseBridgeHandler {
     private @Nullable MovaCloudApi cloudApi;
     private @Nullable ScheduledFuture<?> loginJob;
 
+    /**
+     * Creates the handler.
+     *
+     * @param bridge the account bridge
+     * @param httpClient the shared HTTP client of openHAB
+     */
     public MovaAccountHandler(Bridge bridge, HttpClient httpClient) {
         super(bridge);
         this.httpClient = httpClient;
@@ -60,7 +66,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
         updateStatus(ThingStatus.UNKNOWN);
         cloudApi = new MovaCloudApi(httpClient, config.username, config.password, config.accountType,
                 config.country);
-        // Solange die Bridge nicht ONLINE ist, wird der Login alle 2 Minuten erneut versucht.
+        // While the bridge is not ONLINE, the login is retried every 2 minutes.
         loginJob = scheduler.scheduleWithFixedDelay(this::doLogin, 0, 120, TimeUnit.SECONDS);
     }
 
@@ -71,15 +77,18 @@ public class MovaAccountHandler extends BaseBridgeHandler {
         }
         try {
             if (!api.login()) {
+                String reason = api.getLastLoginError();
                 updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
-                        "Login rejected - check credentials, account type and region");
+                        "Login rejected - check credentials, account type and region"
+                                + (reason != null ? " (" + reason + ")" : ""));
                 return;
             }
             updateStatus(ThingStatus.ONLINE);
             logger.info("Logged in to the Mova/DreameHome cloud.");
             logDevices(api);
         } catch (MovaCloudException e) {
-            logger.warn("Mova cloud login: {}", e.getMessage());
+            // The thing status shows the problem; the login is retried every 2 minutes
+            logger.debug("Mova cloud login failed: {}", e.getMessage());
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
@@ -99,13 +108,14 @@ public class MovaAccountHandler extends BaseBridgeHandler {
         }
     }
 
+    /** Returns the cloud client of the account, or null before initialisation. */
     public @Nullable MovaCloudApi getCloudApi() {
         return cloudApi;
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
-        // Die Bridge selbst hat keine Kanäle.
+        // The bridge itself has no channels.
     }
 
     @Override

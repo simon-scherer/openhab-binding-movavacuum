@@ -21,67 +21,102 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Statussensoren der Basisstation (nur lesen), Basisstations-Befehle und Zurücksetzen von Verbrauchsmaterial
- * (Werte und Aktionen nach Tasshack/dreame-vacuum v2.0.1).
+ * Status sensors of the base station (read only), base station commands and resetting consumables
+ * (values and actions as in Tasshack/dreame-vacuum v2.0.1).
  *
  * @author Simon Scherer - Initial contribution
  */
 @NonNullByDefault
 public final class MovaStation {
 
+    /** Channel id {@code cleaning-mode}. */
     public static final String CHANNEL_CLEANING_MODE = "cleaning-mode";
+    /** Channel id {@code water-level}. */
     public static final String CHANNEL_WATER_LEVEL = "water-level";
+    /** Channel id {@code base-command}. */
     public static final String CHANNEL_BASE_COMMAND = "base-command";
+    /** Channel id {@code reset-consumable}. */
     public static final String CHANNEL_RESET = "reset-consumable";
+    /** Channel id {@code room-info}. */
     public static final String CHANNEL_ROOM_INFO = "room-info";
+    /** Channel id {@code room-zones}. */
     public static final String CHANNEL_ROOM_ZONES = "room-zones";
+    /** Channel id {@code robot-position}. */
     public static final String CHANNEL_ROBOT_POSITION = "robot-position";
+    /** Channel id {@code room-settings}. */
     public static final String CHANNEL_ROOM_SETTINGS = "room-settings";
+    /** MIoT service id (siid) of map. */
     public static final int SIID_MAP = 6;
+    /** MIoT action id (aiid) of update map data. */
     public static final int AIID_UPDATE_MAP_DATA = 2;
+    /** MIoT property id (piid) of map extend data. */
     public static final int PIID_MAP_EXTEND_DATA = 4;
+    /** Channel id {@code error-text}. */
     public static final String CHANNEL_ERROR_TEXT = "error-text";
+    /** Channel id {@code last-cleaning}. */
     public static final String CHANNEL_LAST_CLEANING = "last-cleaning";
+    /** Channel id {@code cleaning-history}. */
     public static final String CHANNEL_CLEANING_HISTORY = "cleaning-history";
+    /** Channel id {@code map-image}. */
     public static final String CHANNEL_MAP_IMAGE = "map-image";
+    /** Channel id {@code map-image-dark}. */
     public static final String CHANNEL_MAP_IMAGE_DARK = "map-image-dark";
+    /** Channel id {@code charge-limit}. */
     public static final String CHANNEL_CHARGE_LIMIT = "charge-limit";
+    /** Channel id {@code off-peak-charging}. */
     public static final String CHANNEL_OFF_PEAK = "off-peak-charging";
+    /** Channel id {@code off-peak-start}. */
     public static final String CHANNEL_OFF_PEAK_START = "off-peak-start";
+    /** Channel id {@code off-peak-end}. */
     public static final String CHANNEL_OFF_PEAK_END = "off-peak-end";
 
-    /** Ladelimit in Prozent (Tasshack: BATTERY_CHARGE_LEVEL). */
+    /** Charge limit in percent (Tasshack: BATTERY_CHARGE_LEVEL). */
     public static final int SIID_CHARGE_LIMIT = 28;
+    /** MIoT property id (piid) of charge limit. */
     public static final int PIID_CHARGE_LIMIT = 47;
+    /** Lowest allowed charge limit in percent. */
     public static final int MIN_CHARGE_LIMIT = 80;
+    /** Highest allowed charge limit in percent. */
     public static final int MAX_CHARGE_LIMIT = 100;
 
-    /** Niedertarif-Laden als JSON-Text {"enable":false,"startTime":"22:00","endTime":"08:00"} in 3/3. */
+    /** Off-peak charging as JSON text {"enable":false,"startTime":"22:00","endTime":"08:00"} in 3/3. */
     public static final int SIID_OFF_PEAK = 3;
+    /** MIoT property id (piid) of off peak. */
     public static final int PIID_OFF_PEAK = 3;
 
-    /** Wetness-Level (Wasserstufe) der Mopp-Pad-Modelle. */
+    /** Wetness level (water level) of the mop pad models. */
     public static final int SIID_WETNESS = 28;
+    /** MIoT property id (piid) of wetness. */
     public static final int PIID_WETNESS = 1;
+    /** Lowest wetness level. */
     public static final int MIN_WETNESS = 1;
+    /** Highest wetness level. */
     public static final int MAX_WETNESS = 32;
 
-    /** Art des Sensors. */
+    /** Kind of sensor. */
     public enum Kind {
         ENUM,
         PERCENT,
         FLAG
     }
 
-    /** Beschreibung eines Sensors. */
+    /** Description of a sensor. */
     public static final class Sensor {
+        /** Channel id. */
         public final String channel;
+        /** Item type of the channel. */
         public final String itemType;
+        /** Channel type id. */
         public final String channelTypeId;
+        /** German label (the English one comes from {@link MovaLabels}). */
         public final String label;
+        /** How the raw value is converted. */
         public final Kind kind;
+        /** MIoT service id. */
         public final int siid;
+        /** MIoT property id. */
         public final int piid;
+        /** Names per code for text sensors, or null. */
         public final @Nullable Map<Integer, String> names;
 
         Sensor(String channel, String itemType, String channelTypeId, String label, Kind kind, int siid, int piid,
@@ -96,6 +131,7 @@ public final class MovaStation {
             this.names = names;
         }
 
+        /** Returns the name of a code, or the code itself if it has no name. */
         public String nameOf(int code) {
             Map<Integer, String> n = names;
             String name = n == null ? null : n.get(code);
@@ -103,9 +139,11 @@ public final class MovaStation {
         }
     }
 
-    /** Eine Aktion mit fester siid/aiid. */
+    /** An action with a fixed siid/aiid. */
     public static final class Reset {
+        /** MIoT service id. */
         public final int siid;
+        /** MIoT action id. */
         public final int aiid;
 
         Reset(int siid, int aiid) {
@@ -114,17 +152,19 @@ public final class MovaStation {
         }
     }
 
+    /** All base station sensors. */
     public static final List<Sensor> SENSORS = buildSensors();
 
-    /** Zurücksetzen: Name -> Aktion (Tasshack: RESET_*). */
+    /** Reset: name -> action (Tasshack: RESET_*). */
     public static final Map<String, Reset> RESETS = buildResets();
 
     /**
-     * Basisstations-Befehle: Name -> Parameter für Aktion 4/4 (Eigenschaft 4/10), z. B. "3,1" = Mopp trocknen.
-     * "empty_dust" ist keine 4/4-Aktion, sondern Aktion 15/1.
+     * Base station commands: name -> parameter of action 4/4 (property 4/10), e.g. "3,1" = dry the mop.
+     * "empty_dust" is not a 4/4 action but action 15/1.
      */
     public static final Map<String, String> BASE_COMMANDS = buildBaseCommands();
 
+    /** siid/piid pairs that are read for the sensors. */
     public static final int[][] READ_PAIRS = buildReadPairs();
 
     private MovaStation() {
@@ -203,9 +243,9 @@ public final class MovaStation {
         return pairs.toArray(new int[0][]);
     }
 
-    // ---- Reinigungsmodus (Tasshack, mop_pad_lifting) ----
+    // ---- cleaning mode (Tasshack, mop_pad_lifting) ----
 
-    /** Niedrigste 2 Bit von 4/23: 0 sweeping_and_mopping, 1 mopping, 2 sweeping, 3 mopping_after_sweeping. */
+    /** Lowest 2 bits of 4/23: 0 sweeping_and_mopping, 1 mopping, 2 sweeping, 3 mopping_after_sweeping. */
     public static String modeName(int raw) {
         return switch (raw & 3) {
             case 0 -> "sweeping_and_mopping";
@@ -215,7 +255,7 @@ public final class MovaStation {
         };
     }
 
-    /** Liefert die 2 Bit zu einem Modusnamen oder -1. */
+    /** Returns the 2 bits of a mode name or -1. */
     public static int modeCode(String name) {
         return switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "sweeping_and_mopping" -> 0;

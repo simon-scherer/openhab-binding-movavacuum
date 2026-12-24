@@ -44,6 +44,12 @@ public class MovaHandlerFactory extends BaseThingHandlerFactory {
     private final HttpClient httpClient;
 
     @Activate
+    /**
+     * Creates the factory with the shared HTTP client and the locale of openHAB.
+     *
+     * @param httpClientFactory factory of the shared HTTP client
+     * @param localeProvider provider of the configured language
+     */
     public MovaHandlerFactory(@Reference HttpClientFactory httpClientFactory,
             @Reference LocaleProvider localeProvider) {
         this.httpClient = httpClientFactory.getCommonHttpClient();

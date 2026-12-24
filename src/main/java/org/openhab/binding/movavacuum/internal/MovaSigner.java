@@ -30,12 +30,12 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Signatur- und Header-Logik der DreameHome/Mova-Cloud.
+ * Signature and header logic of the DreameHome/Mova cloud.
  *
- * Reine JDK-Klasse (keine externen Bibliotheken), 1:1 nach den Funktionen
- * _spliced, _signed, _base_headers (dreame-rlc / dreame-meta) aus
- * Tasshack/dreame-vacuum v2.0.1 (protocol.py). Die Klasse ist isoliert gegen
- * die Python-Referenz getestet (siehe Testvektoren in der Anleitung).
+ * Pure JDK class (no external libraries), a 1:1 port of the functions
+ * _spliced, _signed, _base_headers (dreame-rlc / dreame-meta) of
+ * Tasshack/dreame-vacuum v2.0.1 (protocol.py). The class is tested against
+ * the Python reference (see MovaSignerTest).
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -45,6 +45,7 @@ public final class MovaSigner {
     private MovaSigner() {
     }
 
+    /** MD5 hash of a UTF-8 text as lower case hex string. */
     public static String md5Hex(String input) {
         try {
             MessageDigest md = MessageDigest.getInstance("MD5");
@@ -60,8 +61,8 @@ public final class MovaSigner {
     }
 
     /**
-     * Entspricht Python json.dumps(value, separators=(",", ":"), ensure_ascii=False),
-     * optional mit sort_keys=True. Unterstützt String, Integer/Long, Boolean, null, Map, List.
+     * Like Python json.dumps(value, separators=(",", ":"), ensure_ascii=False),
+     * optionally with sort_keys=True. Supports String, Integer/Long, Boolean, null, Map, List.
      */
     public static String toJson(@Nullable Object value, boolean sortKeys) {
         StringBuilder sb = new StringBuilder();
@@ -134,7 +135,7 @@ public final class MovaSigner {
         sb.append('"');
     }
 
-    /** Entspricht DreameVacuumDreameHomeCloudProtocol._spliced(obj, top). */
+    /** Like DreameVacuumDreameHomeCloudProtocol._spliced(obj, top). */
     @SuppressWarnings("unchecked")
     public static String spliced(Map<String, Object> obj, boolean top) {
         List<String> parts = new ArrayList<>();
@@ -160,7 +161,7 @@ public final class MovaSigner {
         return String.join("&", parts);
     }
 
-    /** Entspricht _signed(params): hängt "sign" und "timestamp" an (Einfügereihenfolge bleibt erhalten). */
+    /** Like _signed(params): appends "sign" and "timestamp" (the insertion order is kept). */
     public static Map<String, Object> signed(Map<String, Object> params, long timestampMs, String clientSecret) {
         String base = spliced(params, true) + timestampMs + clientSecret;
         Map<String, Object> result = new LinkedHashMap<>(params);
@@ -169,7 +170,7 @@ public final class MovaSigner {
         return result;
     }
 
-    /** Wert für den Header "dreame-rlc": Base64(AES-ECB-PKCS7("region|lang|country")), Schlüssel = Client-Geheimnis. */
+    /** Value of the header "dreame-rlc": Base64(AES-ECB-PKCS7("region|lang|country")), key = client secret. */
     public static String rlcHeader(String region, String lang, String country, String clientSecret)
             throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
@@ -178,7 +179,7 @@ public final class MovaSigner {
         return Base64.getEncoder().encodeToString(enc);
     }
 
-    /** Wert für den Header "dreame-meta". */
+    /** Value of the header "dreame-meta". */
     public static String metaHeader(String versionId, boolean withHashes, String username, String visitorHash) {
         String meta = "cv=a_" + versionId;
         if (withHashes) {

@@ -16,6 +16,11 @@ on:
         description: "Create a release with this tag, e.g. v0.9.1 (must match the version in pom.xml); empty = build only"
         required: false
         default: ""
+      format:
+        description: "Format the code with Spotless (mvn spotless:apply) and commit the result"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -62,9 +67,21 @@ jobs:
           sed -i "0,/<version>[^<]*<\/version>/s//<version>${OPENHAB_VERSION}<\/version>/" openhab-addons/bundles/$BUNDLE/pom.xml
           sed -i "0,/<modules>/s||<modules>\n    <module>$BUNDLE</module>|" openhab-addons/bundles/pom.xml
 
+      - name: Format with Spotless and commit
+        if: inputs.format
+        run: |
+          (cd openhab-addons && mvn -B spotless:apply -pl :$BUNDLE)
+          rsync -a --delete openhab-addons/bundles/$BUNDLE/src/ binding/src/
+          cd binding
+          if git diff --quiet; then echo "Already formatted"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Format code with Spotless"
+          git push
+
       - name: Build and test
         working-directory: openhab-addons
-        run: mvn -B clean install -pl :$BUNDLE -am -Dspotless.check.skip=true
+        run: mvn -B clean install -pl :$BUNDLE -am
 
       - name: Name the JAR after the binding version
         run: |

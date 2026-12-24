@@ -28,7 +28,9 @@ public final class MovaObstacles {
 
     /** Ignore status: 0 = shown, 1 = ignored by the user, 2 = ignored automatically, 3 = hidden, 4 = error. */
     public static final int STATUS_SHOWN = 0;
+    /** Status code 1: ignored. */
     public static final int STATUS_IGNORED = 1;
+    /** Status code 2: auto ignored. */
     public static final int STATUS_AUTO_IGNORED = 2;
 
     private MovaObstacles() {

@@ -15,34 +15,34 @@ package org.openhab.binding.movavacuum.internal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * Konfiguration des Vacuum-Things (Thing-Type "vacuum").
+ * Configuration of the vacuum thing (thing type "vacuum").
  *
  * @author Simon Scherer - Initial contribution
  */
 @NonNullByDefault
 public class MovaVacuumConfiguration {
 
-    /** Die "did" (device id) des Saugers, wie von der Geräteliste der Cloud geliefert. */
+    /** The "did" (device id) of the vacuum as delivered by the device list of the cloud. */
     public String did = "";
 
-    /** Abfrage-Intervall für die Einstellungen (Teppich, Boden, ...) in Sekunden. */
+    /** Polling interval of the settings (carpet, floor, ...) in seconds. */
     public int settingsInterval = 20;
 
-    /** Optional: AES-Anfangswert (16 Zeichen) für die Kartenentschlüsselung; leer = eingebauter Wert des Modells. */
+    /** Optional: AES initialisation vector (16 characters) for decrypting the map; empty = built-in value of the model. */
     public String mapKey = "";
 
-    /** Drehung des Kartenbilds in Grad: -1 = automatisch (Wert der Karte), sonst 0, 90, 180 oder 270. */
+    /** Rotation of the map image in degrees: -1 = automatic (value of the map), otherwise 0, 90, 180 or 270. */
     public int mapRotation = -1;
 
-    /** Spiegelt das Kartenbild von oben nach unten (vor dem Drehen). */
+    /** Flips the map image top to bottom (before rotating). */
     public boolean mapFlip = true;
 
-    /** Zeigt in der App ausgeblendete Räume im Kartenbild (grau) an. */
+    /** Shows rooms hidden in the app in the map image (grey). */
     public boolean showHiddenRooms = false;
 
-    /** Angestrebte Kantenlänge des Kartenbilds in Pixeln. */
+    /** Target edge length of the map image in pixels. */
     public int mapSize = 600;
 
-    /** Beschriftung im Kartenbild: name, number oder both. */
+    /** Labels in the map image: name, number or both. */
     public String mapLabels = "name";
 }

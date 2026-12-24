@@ -16,8 +16,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Ein einzelner Geräte-Eintrag aus der device/listV2 Antwort (data.page.records[]).
- * Gson befüllt die Felder anhand der JSON-Namen; unbekannte Felder werden ignoriert.
+ * A single device entry of the device/listV2 response (data.page.records[]).
+ * Gson fills the fields by their JSON names; unknown fields are ignored.
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -27,9 +27,9 @@ public class DeviceRecord {
     public @Nullable String model;
     public @Nullable String mac;
     public @Nullable String customName;
-    /** Host-Anteil des Geräts, z.B. "awsde0.iot.dreame.tech" - das erste Label wird für sendCommand gebraucht. */
+    /** Host part of the device, e.g. "awsde0.iot.dreame.tech" - the first label is needed for sendCommand. */
     public @Nullable String bindDomain;
-    /** Benutzer-ID des Geräte-Besitzers (für Verlaufs-Abfragen). */
+    /** User id of the device owner (for history queries). */
     public @Nullable String masterUid;
     public @Nullable DeviceInfo deviceInfo;
 
