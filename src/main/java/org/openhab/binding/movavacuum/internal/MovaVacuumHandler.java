@@ -14,13 +14,19 @@ package org.openhab.binding.movavacuum.internal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -58,8 +64,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Handler für ein einzelnes Vacuum-Thing: fragt periodisch Zustand, Einstellungen, Statistik und
- * (seltener) Verbrauchsmaterial ab und setzt Befehle und Einstellungen über MIoT ab.
+ * Handler of a single vacuum thing: periodically reads state, settings, statistics and
+ * (less often) consumables, and sends commands and settings via MIoT.
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -83,7 +89,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             { MovaBindingConstants.SIID_STATS, MovaBindingConstants.PIID_CLEANING_COUNT },
             { MovaBindingConstants.SIID_STATS, MovaBindingConstants.PIID_TOTAL_CLEANED_AREA } };
 
-    /** Verbrauchsmaterial wird nur jeden 10. Durchlauf abgefragt (ca. alle 3-4 Minuten). */
+    /** Consumables are only read every 10th poll (about every 3-4 minutes). */
     private static final int[][] CONSUMABLE_PROPERTIES = { { MovaBindingConstants.SIID_MAIN_BRUSH, 2 },
             { MovaBindingConstants.SIID_SIDE_BRUSH, 2 }, { MovaBindingConstants.SIID_FILTER, 1 },
             { MovaBindingConstants.SIID_SENSOR, 1 }, { MovaBindingConstants.SIID_WHEEL, 1 },
@@ -93,7 +99,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
 
     private static final int CONSUMABLE_EVERY_N_POLLS = 10;
 
-    /** Kanäle, die ab Version 2 dazugekommen sind: {id, itemType, channelTypeId, label}. */
+    /** Channels added since version 2: {id, itemType, channelTypeId, label}. */
     private static final String[][] EXTRA_CHANNELS = {
             { MovaBindingConstants.CHANNEL_SUCTION, "String", "suction-channel", "Saugstufe" },
             { MovaBindingConstants.CHANNEL_VOLUME, "Number:Dimensionless", "volume-channel", "Lautstärke" },
@@ -158,7 +164,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private long settingsIntervalMs = 20_000;
     private static final long MAP_INTERVAL_MS = 30 * 60_000L;
     private static final long MAP_AFTER_CLEANING_MS = 2 * 60_000L;
-    /** Kartenabruf während Reinigung/Rückfahrt (für die Roboter-Position). */
+    /** Map refresh interval during cleaning/returning (for the robot position). */
     private static final long MAP_LIVE_MS = 60_000L;
     private static final long HISTORY_INTERVAL_MS = 6 * 3_600_000L;
     private static final long HISTORY_AFTER_CLEANING_MS = 60_000L;
@@ -171,6 +177,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private final Map<Integer, String> shortcutNamesById = new ConcurrentHashMap<>();
     private volatile MovaMap.@Nullable Result lastMap;
     private volatile long nextMapLoad = 0;
+    private volatile boolean mapFailureLogged;
     private volatile boolean wasCleaning = false;
     private volatile long nextHistoryLoad = 0;
     private volatile @Nullable JsonObject rawCleanset;
@@ -193,6 +200,11 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private int lastSuction = 1;
     private int lastWater = 2;
 
+    /**
+     * Creates the handler of a vacuum thing.
+     *
+     * @param thing the vacuum thing
+     */
     public MovaVacuumHandler(Thing thing) {
         super(thing);
     }
@@ -226,7 +238,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         pollJob = scheduler.scheduleWithFixedDelay(this::poll, 3, intervalSeconds, TimeUnit.SECONDS);
     }
 
-    /** Ergänzt bei bestehenden Things die ab Version 2 neuen Kanäle, ohne dass das Thing neu angelegt werden muss. */
+    /** Adds the channels new since version 2 to existing things without recreating the thing. */
     private void ensureChannels() {
         ThingBuilder builder = editThing();
         boolean changed = false;
@@ -249,7 +261,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-    /** Legt einen fehlenden Kanal an bzw. passt die Beschriftung eines bestehenden Kanals an (Links bleiben erhalten). */
+    /** Creates a missing channel or updates the label of an existing one (links are kept). */
     private boolean syncChannel(ThingBuilder builder, String id, String itemType, String typeId, String germanLabel) {
         String label = MovaLabels.label(id, germanLabel);
         org.openhab.core.thing.Channel existing = thing.getChannel(id);
@@ -327,12 +339,12 @@ public class MovaVacuumHandler extends BaseThingHandler {
         } catch (MovaCloudException e) {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         } catch (RuntimeException e) {
-            // darf den Abfrage-Job nicht beenden (ein ausgefallener Job läuft nicht weiter)
+            // must not end the polling job (a failed job does not run again)
             logger.warn("Unexpected error while polling: {}", e.toString(), e);
         }
     }
 
-    /** Lädt die Karte kurz nach Ende einer Reinigung neu, damit "zuletzt gereinigt" zeitnah stimmt. */
+    /** Reloads the map shortly after a cleaning has finished so that "last cleaned" is up to date. */
     private void checkCleaningFinished(Map<String, JsonElement> values) {
         Integer state = intValue(values, MovaBindingConstants.SIID_DEVICE, MovaBindingConstants.PIID_STATE);
         if (state == null) {
@@ -423,8 +435,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 intValue(v, MovaBindingConstants.SIID_SCALE_INHIBITOR, 1), x -> new QuantityType<>(x, Units.HOUR));
         push(MovaBindingConstants.CHANNEL_SCALE_INHIBITOR_LEFT,
                 intValue(v, MovaBindingConstants.SIID_SCALE_INHIBITOR, 2), x -> new QuantityType<>(x, Units.PERCENT));
-        // Waschbrett-Reinigung (Tasshack 2.0.3, 37/1 Restzeit h, 37/2 Rest %): Kanäle nur anlegen, wenn das Gerät
-        // die Werte liefert
+        // Washboard cleaning (Tasshack 2.0.3, 37/1 remaining hours, 37/2 remaining %): only create the channels if the
+        // device delivers the values
         Integer wbTime = intValue(v, MovaBindingConstants.SIID_WASHBOARD, 1);
         Integer wbLeft = intValue(v, MovaBindingConstants.SIID_WASHBOARD, 2);
         if (wbTime != null || wbLeft != null) {
@@ -441,7 +453,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-    /** Aktualisiert einen Kanal; ein Fehler bei einem Kanal stoppt weder die anderen noch die Abfrage. */
+    /** Updates a channel; an error in one channel stops neither the others nor the polling. */
     private void push(String channel, @Nullable Integer value, Function<Integer, State> toState) {
         if (value == null) {
             return;
@@ -455,17 +467,17 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Fragt die Properties ab und liefert nur Einträge mit code == 0 als Map "siid.piid" -> Wert.
-     * Gibt null zurück, wenn die Cloud gar nicht geantwortet hat.
+     * Reads the properties and returns only entries with code == 0 as map "siid.piid" -> value.
+     * Returns null if the cloud did not answer at all.
      */
     private @Nullable Map<String, JsonElement> fetch(MovaCloudApi api, int[][] pairs) throws MovaCloudException {
         Map<String, JsonElement> result = new HashMap<>();
         boolean any = false;
-        // In kleinen Paketen abfragen: große Pakete liefert die Cloud teils nur unvollständig zurück
+        // Read in small batches: the cloud sometimes returns large batches incompletely
         final int chunk = 8;
         for (int from = 0; from < pairs.length; from += chunk) {
             int to = Math.min(pairs.length, from + chunk);
-            int[][] part = java.util.Arrays.copyOfRange(pairs, from, to);
+            int[][] part = Arrays.copyOfRange(pairs, from, to);
             List<JsonObject> list = api.getProperties(did, part);
             if (list == null) {
                 continue;
@@ -555,6 +567,29 @@ public class MovaVacuumHandler extends BaseThingHandler {
             scheduler.execute(this::poll);
             return;
         }
+        // Commands go to the cloud via HTTP: queue them and send them as a job so that handleCommand returns
+        // quickly. The queue keeps the order, e.g. for consecutive remote control steps.
+        commandQueue.add(() -> sendCommand(channelUID, command));
+        if (commandsRunning.compareAndSet(false, true)) {
+            scheduler.execute(this::runCommands);
+        }
+    }
+
+    /** Sends the queued commands one after the other. */
+    private void runCommands() {
+        do {
+            Runnable next;
+            while ((next = commandQueue.poll()) != null) {
+                next.run();
+            }
+            commandsRunning.set(false);
+        } while (!commandQueue.isEmpty() && commandsRunning.compareAndSet(false, true));
+    }
+
+    /**
+     * Sends a command to the robot through the cloud. Runs on the scheduler, never on the caller's thread.
+     */
+    private void sendCommand(ChannelUID channelUID, Command command) {
         MovaCloudApi api = getCloudApi();
         if (api == null) {
             logger.warn("Cannot send command: account bridge not ready");
@@ -656,8 +691,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-
-    private final java.util.Set<String> loggedRejected = new java.util.HashSet<>();
+    private final Set<String> loggedRejected = ConcurrentHashMap.newKeySet();
+    private final Queue<Runnable> commandQueue = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean commandsRunning = new AtomicBoolean();
 
     private void pollSettings(MovaCloudApi api) throws MovaCloudException {
         Map<String, JsonElement> s = fetch(api, MovaSettings.READ_PAIRS);
@@ -680,7 +716,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
 
-    /** Schreibt jede geänderte Einstellung einzeln ins DEBUG-Log (hilft beim Zuordnen von App-Schaltern). */
+    /** Writes every changed setting to the DEBUG log (helps to map app switches). */
     private void logSettingChanges(Map<String, JsonElement> previousRaw, Map<String, Integer> previousAuto) {
         String authKey = MovaSettings.SIID_AUTO_SWITCH + "." + MovaSettings.PIID_AUTO_SWITCH;
         for (Map.Entry<String, JsonElement> e : settingsRaw.entrySet()) {
@@ -700,7 +736,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-    /** Die Auto-Switch-Einstellungen kommen als JSON-Text, z. B. [{"k":"LessColl","v":1}, ...]. */
+    /** The auto switch settings come as JSON text, e.g. [{"k":"LessColl","v":1}, ...]. */
     private void parseAutoSwitch(@Nullable JsonElement raw) {
         if (raw == null || !raw.isJsonPrimitive()) {
             return;
@@ -835,8 +871,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
                             d.channel);
                     return false;
                 }
-                // Schreibzugriffe auf das gemeinsame Bitfeld nacheinander ausführen und den Wert sofort lokal
-                // fortschreiben, sonst überschreiben sich schnell aufeinanderfolgende Befehle gegenseitig.
+                // Write to the shared bit field one after the other and update the value locally right away,
+                // otherwise commands in quick succession overwrite each other.
                 synchronized (aiBitsLock) {
                     Integer latest = intValue(settingsRaw, MovaSettings.SIID_AI, MovaSettings.PIID_AI);
                     int base = latest != null ? latest : current;
@@ -859,9 +895,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Teppichreinigung wie in der Referenz: "ignore" schaltet die Teppicherkennung aus, alle anderen Werte
-     * schalten sie ein und setzen die Reinigungsart (Mopp-Pad abnehmen braucht zusätzlich die automatische
-     * Demontage).
+     * Carpet cleaning as in the reference: "ignore" turns the carpet detection off, all other values
+     * turn it on and set the cleaning type (removing the mop pad also needs the automatic
+     * detachment).
      */
     private boolean handleCarpetCleaning(MovaCloudApi api, String text) throws MovaCloudException {
         Integer recognition = intValue(settingsRaw, 4, 33);
@@ -896,7 +932,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
 
-    /** Lädt die Karte aus der Cloud und veröffentlicht die Raumliste. Läuft im Hintergrund. */
+    /** Loads the map from the cloud and publishes the room list. Runs in the background. */
     private void loadMap(MovaCloudApi api) {
         try {
             String objectName = api.getObjectName(did);
@@ -911,7 +947,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 name = objectName.substring(0, comma);
                 key = objectName.substring(comma + 1);
             }
-            logger.debug("Mova map: object {} (key {})", name, key != null ? "vorhanden" : "keiner");
+            logger.debug("Mova map: object {} (key {})", name, key != null ? "present" : "none");
             String url = api.getDownloadUrl(did, name);
             if (url == null) {
                 mapFailed("No download URL received for the map");
@@ -931,6 +967,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             logger.debug("Mova map decoded: map {} image {}x{}, JSON fields {}", result.mapId, result.width,
                     result.height, result.json.keySet());
             publishRooms(result);
+            mapFailureLogged = false;
             loadShortcuts(api);
         } catch (MovaCloudException e) {
             mapFailed(e.getMessage());
@@ -943,7 +980,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
 
-    /** Reinigungsverlauf aus den Status-Ereignissen (4.1) der Cloud, wie in der Referenz (Tasshack). */
+    /** Cleaning history from the status events (4.1) of the cloud, as in the reference (Tasshack). */
     private void loadHistory(MovaCloudApi api) {
         try {
             long from = System.currentTimeMillis() / 1000 - 90L * 86400L;
@@ -959,7 +996,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 loggedHistoryOnce = true;
             }
             List<String[]> rows = new ArrayList<>();
-            java.util.Set<Long> seen = new java.util.HashSet<>();
+            Set<Long> seen = new HashSet<>();
             for (JsonObject ev : events) {
                 String[] row = parseHistoryEntry(ev, seen);
                 if (row != null) {
@@ -1005,8 +1042,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-    /** Wandelt einen Verlaufseintrag in {Startzeit, Textzeile}; null wenn unbrauchbar oder doppelt. */
-    private String @Nullable [] parseHistoryEntry(JsonObject ev, java.util.Set<Long> seen) {
+    /** Converts a history entry into {start time, text line}; null if unusable or a duplicate. */
+    private String @Nullable [] parseHistoryEntry(JsonObject ev, Set<Long> seen) {
         JsonElement raw = ev.has("history") ? ev.get("history") : ev.get("value");
         if (raw == null || raw.isJsonNull()) {
             return null;
@@ -1049,7 +1086,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                     }
                 }
             } catch (RuntimeException e) {
-                // einzelner unbrauchbarer Wert: ignorieren
+                // single unusable value: ignore
             }
         }
         if (start <= 0 || !seen.add(start)) {
@@ -1082,7 +1119,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                     }
                 }
             } catch (RuntimeException e) {
-                // Zusatzfelder sind optional
+                // additional fields are optional
             }
         }
         return new String[] { Long.toString(start), sb.toString() };
@@ -1099,7 +1136,13 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     private void mapFailed(@Nullable String reason) {
-        logger.warn("Could not load the map: {} (next attempt in 5 minutes)", reason);
+        // Warn once; repeated failures (every 5 minutes) only at debug level until the map loads again
+        if (mapFailureLogged) {
+            logger.debug("Could not load the map: {} (next attempt in 5 minutes)", reason);
+        } else {
+            mapFailureLogged = true;
+            logger.warn("Could not load the map: {} (next attempt in 5 minutes)", reason);
+        }
         nextMapLoad = System.currentTimeMillis() + MAP_RETRY_MS;
     }
 
@@ -1178,7 +1221,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private static final String[] WATER_TEXT = { "", "niedrig", "mittel", "hoch" };
     private static final String[] WATER_TEXT_EN = { "", "low", "medium", "high" };
 
-    /** Eine Zeile je Raum, nach Reinigungsreihenfolge sortiert (Räume ohne Reihenfolge am Ende). */
+    /** One line per room, sorted by cleaning order (rooms without an order at the end). */
     private String roomInfoText(List<MovaMap.Room> rooms) {
         List<MovaMap.Room> sorted = new ArrayList<>(rooms);
         sorted.sort((a, b) -> {
@@ -1318,7 +1361,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return api.setProperty(did, MovaStation.SIID_CHARGE_LIMIT, MovaStation.PIID_CHARGE_LIMIT, limit);
     }
 
-    /** Liest die aktuelle Niedertarif-Konfiguration aus 3/3 (JSON-Text) oder null. */
+    /** Reads the current off-peak charging configuration from 3/3 (JSON text) or null. */
     private @Nullable JsonObject offPeakConfig() {
         JsonElement raw = settingsRaw.get(MovaStation.SIID_OFF_PEAK + "." + MovaStation.PIID_OFF_PEAK);
         if (raw == null || !raw.isJsonPrimitive()) {
@@ -1391,12 +1434,12 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Tasshack 2.0.3: Fortsetzen nach einer Pause, die nicht in der Reinigung selbst lag.
-     * Liefert den Parameter für Aktion 4/4 oder null, wenn der normale Start/Andock-Befehl passt.
+     * Tasshack 2.0.3: resume after a pause that did not happen during the cleaning itself.
+     * Returns the parameter for action 4/4, or null if the normal start/dock command fits.
      * <ul>
-     * <li>Rückfahrt zum Absaugen pausiert (15/5 = 3, Status 4/1 = 1): "8,1" (bei start und dock)</li>
-     * <li>Moppwäsche pausiert (4/25 = 4): "1,1" (nur start)</li>
-     * <li>Rückfahrt zum Waschen/Wasserablassen/Trocknen pausiert (4/25 = 3, 6, 7 und pausiert): "2,1" (nur start)</li>
+     * <li>Return to auto-empty paused (15/5 = 3, status 4/1 = 1): "8,1" (for start and dock)</li>
+     * <li>Mop washing paused (4/25 = 4): "1,1" (start only)</li>
+     * <li>Return for washing/draining/drying paused (4/25 = 3, 6, 7 and paused): "2,1" (start only)</li>
      * </ul>
      */
     private @Nullable String resumeBaseParam(MovaCloudApi api, boolean start) {
@@ -1463,7 +1506,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
         logger.info("Resetting consumable '{}'", value);
         boolean ok = api.sendAction(did, reset.siid, reset.aiid);
-        pollCounter = 0; // Verbrauchsmaterial beim nächsten Durchlauf neu lesen
+        pollCounter = 0; // read the consumables again in the next poll
         return ok;
     }
 
@@ -1484,11 +1527,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return api.setProperty(did, MovaBindingConstants.SIID_VOLUME, MovaBindingConstants.PIID_VOLUME, percent);
     }
 
-    /**
-     * Raumreinigung: Eingabe z. B. "1,2,3" (Raum-Nummern). Es wird mit der aktuell eingestellten Saug- und
-     * Wasserstufe je einmal gereinigt. Aufbau wie clean_segment in der Referenz (START_CUSTOM, Status 18).
-     */
-    /** Position des Roboters und der Station (mm) samt Raum und Zeitstempel der Karte. */
+    /** Position of the robot and the station (mm) with room and timestamp of the map. */
     private int @Nullable [] lastCharger;
 
     private String robotPositionText(MovaMap.Result r) {
@@ -1503,7 +1542,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             sb.append(" | ").append(room);
         }
         int[] ch = r.charger;
-        // 32767 = Platzhalter des Roboters für "unbekannt" (während der Fahrt): letzte gültige Position verwenden
+        // 32767 = placeholder of the robot for "unknown" (while driving): use the last valid position
         if (ch != null && ch.length >= 2 && ch[0] != 32767 && ch[1] != 32767) {
             lastCharger = ch;
         } else {
@@ -1519,7 +1558,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 sb.append(MovaI18n.t(" | Stand ", " | as of ")).append(java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss")
                         .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())));
             } catch (RuntimeException e) {
-                // Zeitstempel nicht lesbar: weglassen
+                // timestamp not readable: leave it out
             }
         }
         return sb.toString();
@@ -1547,7 +1586,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return MovaI18n.t("Raum ", "Room ") + id;
     }
 
-    /** Umschließendes Rechteck je Raum in Karten-Koordinaten (mm), berechnet aus dem Kartenbild. */
+    /** Bounding rectangle per room in map coordinates (mm), computed from the map image. */
     private String roomZonesText(MovaMap.Result r) {
         int w = r.imgWidth;
         int h = r.imgHeight;
@@ -1591,6 +1630,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return sb.toString();
     }
 
+    /** True if the pixel (x, y) of the map image is floor of the given room. */
     static boolean isRoomPixel(MovaMap.Result r, int x, int y, int roomId) {
         if (x < 0 || y < 0 || x >= r.imgWidth || y >= r.imgHeight) {
             return false;
@@ -1600,9 +1640,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Liefert einen Punkt, der sicher im Raum liegt: den Raum-Pixel, der dem Schwerpunkt am nächsten ist und rundherum
-     * (ca. 40 cm) nur Boden desselben Raums hat. Bei L- oder U-förmigen Räumen oder Löchern (z. B. Möbel) liegt die
-     * Mitte des umschließenden Rechtecks sonst außerhalb der befahrbaren Fläche.
+     * Returns a point that surely lies in the room: the room pixel closest to the centroid that has only floor
+     * of the same room around it (about 40 cm). For L or U shaped rooms or holes (e.g. furniture) the centre of
+     * the bounding rectangle would otherwise lie outside the drivable area.
      */
     static int[] roomCenterPixel(MovaMap.Result r, int roomId, int minX, int minY, int maxX, int maxY) {
         long sx = 0;
@@ -1659,7 +1699,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return new int[] { (int) Math.round(cx), (int) Math.round(cy) };
     }
 
-    /** Liest die Shortcuts des Roboters (Property 4.48: JSON-Liste mit id, Base64-Name und Zustand). */
+    /** Reads the shortcuts of the robot (property 4.48: JSON list with id, Base64 name and state). */
     private void loadShortcuts(MovaCloudApi api) {
         try {
             List<JsonObject> props = api.getProperties(did, new int[][] { { MovaBindingConstants.SIID_VACUUM,
@@ -1703,8 +1743,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Shortcut-Befehl. Syntax: {@code start:<Nr oder Name>}, {@code rename:<Nr>=<neuer Name>} oder
-     * {@code delete:<Nr>}. Ohne Präfix wird der Shortcut gestartet.
+     * Shortcut command. Syntax: {@code start:<no. or name>}, {@code rename:<no.>=<new name>} or
+     * {@code delete:<no.>}. Without a prefix the shortcut is started.
      */
     private boolean handleShortcut(MovaCloudApi api, String value) throws MovaCloudException {
         String text = value.trim();
@@ -1712,18 +1752,18 @@ public class MovaVacuumHandler extends BaseThingHandler {
         int colon = text.indexOf(':');
         if (colon > 0) {
             String prefix = text.substring(0, colon).trim().toLowerCase(Locale.ROOT);
-            if (prefix.equals("start") || prefix.equals("rename") || prefix.equals("delete")) {
+            if ("start".equals(prefix) || "rename".equals(prefix) || "delete".equals(prefix)) {
                 cmd = prefix;
                 text = text.substring(colon + 1).trim();
             }
         }
-        if (wasCleaning && !cmd.equals("start")) {
+        if (wasCleaning && !"start".equals(cmd)) {
             logger.warn("Shortcuts are not changed during cleaning");
             return false;
         }
         String idText = text;
         String newName = "";
-        if (cmd.equals("rename")) {
+        if ("rename".equals(cmd)) {
             int eq = text.indexOf('=');
             if (eq <= 0 || eq == text.length() - 1) {
                 logger.warn("Rename: expected rename:<no>=<new name>");
@@ -1790,7 +1830,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
     }
 
-    /** Zu einem Punkt fahren und dort Bilder aufnehmen. Syntax: {@code x,y} in Karteneinheiten (mm). */
+    /** Drive to a point and take pictures there. Syntax: {@code x,y} in map units (mm). */
     private boolean handleGoTo(MovaCloudApi api, String value) throws MovaCloudException {
         String json;
         try {
@@ -1807,8 +1847,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Fernsteuerung: ein Schritt. Syntax: forward, backward, left, right, stop oder {@code Drehung,Geschwindigkeit}
-     * (Drehung -360..360, Geschwindigkeit -600..600).
+     * Remote control: one step. Syntax: forward, backward, left, right, stop or {@code rotation,velocity}
+     * (rotation -360..360, velocity -600..600).
      */
     private boolean handleRemoteControl(MovaCloudApi api, String value) throws MovaCloudException {
         String json;
@@ -1824,8 +1864,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
 
 
     /**
-     * Punktreinigung (ca. 1,5 m² um den Punkt). Syntax: {@code x,y[@times=1-3/suction=quiet..turbo/water=1-3]},
-     * mehrere Punkte mit ';' getrennt. Koordinaten in Karteneinheiten (mm).
+     * Spot cleaning (about 1.5 m² around the point). Syntax: {@code x,y[@times=1-3/suction=quiet..turbo/water=1-3]},
+     * several points separated by ';'. Coordinates in map units (mm).
      */
     private boolean handleCleanSpot(MovaCloudApi api, String value) throws MovaCloudException {
         String json;
@@ -1843,8 +1883,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Zonenreinigung. Syntax: {@code x1,y1,x2,y2[@times=1-3/suction=quiet..turbo/water=1-3]}, mehrere Zonen mit ';'
-     * getrennt. Koordinaten in Karteneinheiten (wie in der Karte, Millimeter).
+     * Zone cleaning. Syntax: {@code x1,y1,x2,y2[@times=1-3/suction=quiet..turbo/water=1-3]}, several zones
+     * separated by ';'. Coordinates in map units (as in the map, millimetres).
      */
     private boolean handleCleanZone(MovaCloudApi api, String value) throws MovaCloudException {
         String json;
@@ -1877,7 +1917,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
 
-    /** Liest "cleanset" (Raum-Nummer -> [Saugstufe, Wasser, Wiederholungen, Reihenfolge, Modus, Mopp-Einstellung, ...]). */
+    /** Reads "cleanset" (room id -> [suction, water, repeats, order, mode, mop setting, ...]). */
     private static @Nullable JsonObject parseCleanset(JsonObject json) {
         try {
             JsonElement cs = json.get("cleanset");
@@ -1891,9 +1931,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Raum-Einstellungen aendern (Aufbau wie set_cleanset / set_segment_* der Referenz): Eingabe z. B.
-     * "Kueche@times=2/suction=strong/water=2/mode=sweeping_and_mopping/order=1, 9@times=1". Gelesene Werte aller
-     * Raeume werden mit der Aenderung zurueckgeschrieben (Lesen, Aendern, Schreiben).
+     * Changes room settings (format like set_cleanset / set_segment_* of the reference), e.g.
+     * "Kitchen@times=2/suction=strong/water=2/mode=sweeping_and_mopping/order=1, 9@times=1". The values read for
+     * all rooms are written back together with the change (read, modify, write).
      */
     private boolean handleRoomSettings(MovaCloudApi api, String value) throws MovaCloudException {
         if (wasCleaning) {
@@ -1905,7 +1945,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             logger.warn("Room settings: the map is not loaded yet (cleanset missing)");
             return false;
         }
-        Map<Integer, int[]> sets = new java.util.LinkedHashMap<>();
+        Map<Integer, int[]> sets = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> e : cs.entrySet()) {
             try {
                 if (!e.getValue().isJsonArray()) {
@@ -1922,7 +1962,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 return false;
             }
         }
-        Map<Integer, Integer> wantedOrder = new java.util.LinkedHashMap<>();
+        Map<Integer, Integer> wantedOrder = new LinkedHashMap<>();
         for (String part : value.split("[,;]+")) {
             String p = part.trim();
             if (p.isEmpty()) {
@@ -2050,7 +2090,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 item.add(e.getKey());
                 for (int i = 0; i < a.length; i++) {
                     if (i == 3) {
-                        continue; // Reihenfolge steht nicht in der gesendeten Liste
+                        continue; // order is not in the sent list
                     }
                     item.add(a[i]);
                 }
@@ -2065,8 +2105,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Räume bearbeiten. Syntax: {@code Raum@name=Neuer Name/visible=on|off/floor=none|wood|tile/mop=A|B|C}, mehrere
-     * Räume mit ';' getrennt. Der Raum wird per Name oder Nummer angegeben.
+     * Edit rooms. Syntax: {@code room@name=New name/visible=on|off/floor=none|wood|tile/mop=A|B|C}, several
+     * rooms separated by ';'. The room is given by name or number.
      */
     private boolean handleRoomEdit(MovaCloudApi api, String value) throws MovaCloudException {
         if (wasCleaning) {
@@ -2078,7 +2118,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             logger.warn("Edit rooms: the map is not loaded yet (seg_inf missing)");
             return false;
         }
-        Map<Integer, String> names = new LinkedHashMap<>(); // nur geänderte Namen ("" = Namen entfernen)
+        Map<Integer, String> names = new LinkedHashMap<>(); // only changed names ("" = remove the name)
         Map<Integer, Integer> floors = new LinkedHashMap<>();
         Map<Integer, Boolean> visibility = new LinkedHashMap<>();
         Map<Integer, String> mops = new LinkedHashMap<>();
@@ -2121,12 +2161,12 @@ public class MovaVacuumHandler extends BaseThingHandler {
                     case "name" -> names.put(id, val);
                     case "visible" -> {
                         String v = val.toLowerCase(Locale.ROOT);
-                        if (!(v.equals("on") || v.equals("off") || v.equals("true") || v.equals("false")
-                                || v.equals("1") || v.equals("0"))) {
+                        if (!("on".equals(v) || "off".equals(v) || "true".equals(v) || "false".equals(v)
+                                || "1".equals(v) || "0".equals(v))) {
                             logger.warn("Invalid value for visible: '{}' (on/off)", val);
                             return false;
                         }
-                        visibility.put(id, v.equals("on") || v.equals("true") || v.equals("1"));
+                        visibility.put(id, "on".equals(v) || "true".equals(v) || "1".equals(v));
                     }
                     case "floor" -> {
                         Integer m = switch (val.toLowerCase(Locale.ROOT)) {
@@ -2143,7 +2183,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                     }
                     case "mop" -> {
                         String v = val.toUpperCase(Locale.ROOT);
-                        if (!(v.equals("A") || v.equals("B") || v.equals("C"))) {
+                        if (!("A".equals(v) || "B".equals(v) || "C".equals(v))) {
                             logger.warn("Invalid mop type '{}' (A, B, C)", val);
                             return false;
                         }
@@ -2170,7 +2210,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             }
         }
         boolean ok = true;
-        // Wie in Tasshack v2.0.2: nur tatsächlich geänderte Räume senden (nicht die ganze Raumliste).
+        // As in Tasshack v2.0.2: only send rooms that really changed (not the whole room list).
         if (!names.isEmpty()) {
             Map<String, Object> nsr = new LinkedHashMap<>();
             for (Map.Entry<Integer, String> e : names.entrySet()) {
@@ -2207,7 +2247,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 ok &= sendMapDataMap(api, data);
             }
         }
-        // Boden: ein Schritt je geändertem Raum (nicht jedes Gerät nimmt mehrere Räume auf einmal an).
+        // Floor: one step per changed room (not every device accepts several rooms at once).
         for (Map.Entry<Integer, Integer> e : floors.entrySet()) {
             String key = String.valueOf(e.getKey());
             JsonObject o = segInf.get(key).getAsJsonObject();
@@ -2225,7 +2265,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             ok &= sendMapDataMap(api, data);
         }
         if (!visibility.isEmpty()) {
-            java.util.TreeSet<Integer> hidden = new java.util.TreeSet<>();
+            TreeSet<Integer> hidden = new TreeSet<>();
             JsonElement del = map.json.get("delsr");
             if (del != null && del.isJsonArray()) {
                 for (JsonElement e : del.getAsJsonArray()) {
@@ -2263,9 +2303,9 @@ public class MovaVacuumHandler extends BaseThingHandler {
             }
             current.putAll(mops);
             Map<String, Object> types = new LinkedHashMap<>();
-            for (String key : new java.util.TreeSet<>(segInf.keySet())) {
+            for (String key : new TreeSet<>(segInf.keySet())) {
                 String t = current.getOrDefault(Integer.parseInt(key), "A");
-                types.put(key, t.equals("C") ? 1 : t.equals("B") ? 2 : 3);
+                types.put(key, "C".equals(t) ? 1 : "B".equals(t) ? 2 : 3);
             }
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("RoomMopType", types);
@@ -2275,7 +2315,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return ok;
     }
 
-    /** Erledigte, übersprungene und offene Räume des laufenden Auftrags (Karten-Felder aus Tasshack v2.0.2). */
+    /** Finished, skipped and open rooms of the current job (map fields as in Tasshack v2.0.2). */
     private String roomProgressText(MovaMap.Result r) {
         String[][] fields = { { "combinecleanedarea", MovaI18n.t("erledigt", "done") },
                 { "combineskipedarea", MovaI18n.t("übersprungen", "skipped") },
@@ -2291,14 +2331,14 @@ public class MovaVacuumHandler extends BaseThingHandler {
             StringBuilder names = new StringBuilder();
             for (JsonElement item : el.getAsJsonArray()) {
                 if (!item.isJsonArray() || item.getAsJsonArray().size() != 1) {
-                    continue; // Rechtecke (Bereiche) nicht als Raum ausgeben
+                    continue; // do not list rectangles (areas) as rooms
                 }
                 try {
                     int id = item.getAsJsonArray().get(0).getAsInt();
                     MovaMap.Room room = roomsById.get(id);
                     names.append(names.length() > 0 ? ", " : "").append(room != null ? room.name : MovaI18n.t("Raum ", "Room ") + id);
                 } catch (RuntimeException ex) {
-                    // unlesbarer Eintrag: überspringen
+                    // unreadable entry: skip
                 }
             }
             if (sb.length() > 0) {
@@ -2329,7 +2369,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             Map.entry(206, "Dried stain"), Map.entry(209, "Pet bowl"), Map.entry(210, "Pet bed"),
             Map.entry(225, "Hair"), Map.entry(226, "Paper"), Map.entry(229, "Other"));
 
-    /** Hindernisse aus ai_obstacle der Karte, nummeriert wie in der Referenz (ab 1). */
+    /** Obstacles from ai_obstacle of the map, numbered as in the reference (from 1). */
     private List<JsonArray> obstacleList(MovaMap.Result r) {
         List<JsonArray> out = new ArrayList<>();
         JsonElement el = r.json.get("ai_obstacle");
@@ -2352,7 +2392,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 }
                 out.add(o);
             } catch (RuntimeException ex) {
-                // unlesbarer Eintrag: überspringen
+                // unreadable entry: skip
             }
         }
         return out;
@@ -2385,7 +2425,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return sb.toString();
     }
 
-    /** Hindernis ignorieren: "Nummer=ignore" oder "Nummer=restore" (Nummer aus dem Channel obstacles). */
+    /** Ignore an obstacle: "number=ignore" or "number=restore" (number from the obstacles channel). */
     private boolean handleObstacleIgnore(MovaCloudApi api, String value) throws MovaCloudException {
         if (wasCleaning) {
             logger.warn("Obstacles cannot be changed while the robot is cleaning");
@@ -2446,7 +2486,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return ok;
     }
 
-    /** Karten-Befehle: "rename:Neuer Name" (aktuelle Karte) oder "backup" (aktuelle Karte in der Cloud sichern). */
+    /** Map commands: "rename:New name" (current map) or "backup" (save the current map in the cloud). */
     private boolean handleMapCommand(MovaCloudApi api, String value) throws MovaCloudException {
         if (wasCleaning) {
             logger.warn("Map commands are not possible during cleaning");

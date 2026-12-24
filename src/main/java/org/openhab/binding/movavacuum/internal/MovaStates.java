@@ -18,7 +18,7 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * Textnamen der Zustands-Codes (DreameVacuumState, Tasshack v2.0.1).
+ * Names of the state codes (DreameVacuumState, Tasshack v2.0.1).
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -103,12 +103,13 @@ public final class MovaStates {
     private MovaStates() {
     }
 
+    /** Name of a state code, e.g. "sweeping"; "unknown_<code>" for unknown codes. */
     public static String name(int code) {
         String n = NAMES.get(code);
         return n != null ? n : "unknown (" + code + ")";
     }
 
-    /** true, wenn der Sauger gerade saugt oder wischt (Reinigung läuft). */
+    /** True if the vacuum is currently sweeping or mopping (cleaning in progress). */
     public static boolean isCleaning(int code) {
         return code == 1 || code == 7 || code == 12 || code == 25 || code == 27 || code == 38;
     }

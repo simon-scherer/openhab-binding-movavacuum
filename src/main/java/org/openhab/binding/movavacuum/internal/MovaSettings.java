@@ -21,43 +21,61 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Teppich- und Bodeneinstellungen. Kennungen (siid/piid, Schlüssel der "Auto-Switch"-Einstellungen,
- * Bit der KI-Einstellung) stammen aus Tasshack/dreame-vacuum v2.0.1. Welche davon ein bestimmtes Modell
- * wirklich unterstützt, zeigt erst der Betrieb: nicht unterstützte Einstellungen bleiben leer (NULL).
+ * Carpet and floor settings. Identifiers (siid/piid, keys of the "auto switch" settings,
+ * bit of the AI setting) come from Tasshack/dreame-vacuum v2.0.1. Which of them a model
+ * really supports only shows at runtime: unsupported settings stay empty (NULL).
  *
  * @author Simon Scherer - Initial contribution
  */
 @NonNullByDefault
 public final class MovaSettings {
 
-    /** PROP = eigene Property (siid/piid), AUTO = Eintrag in der JSON-Liste 4/50, AI_BIT = Bit in 4/22. */
+    /** PROP = own property (siid/piid), AUTO = entry in the JSON list 4/50, AI_BIT = bit in 4/22. */
     public enum Kind {
         PROP,
         AUTO,
         AI_BIT
     }
 
+    /** MIoT service id (siid) of auto switch. */
     public static final int SIID_AUTO_SWITCH = 4;
+    /** MIoT property id (piid) of auto switch. */
     public static final int PIID_AUTO_SWITCH = 50;
+    /** MIoT service id (siid) of ai. */
     public static final int SIID_AI = 4;
+    /** MIoT property id (piid) of ai. */
     public static final int PIID_AI = 22;
 
+    /** Channel id {@code carpet-cleaning}. */
     public static final String CHANNEL_CARPET_CLEANING = "carpet-cleaning";
+    /** Channel id {@code obstacle-avoidance}. */
     public static final String CHANNEL_OBSTACLE_AVOIDANCE = "obstacle-avoidance";
+    /** Channel id {@code intelligent-stain-cleaning}. */
     public static final String CHANNEL_STAIN_CLEANING = "intelligent-stain-cleaning";
+    /** Channel id {@code dynamic-obstacle-cleaning}. */
     public static final String CHANNEL_DYNAMIC_OBSTACLE = "dynamic-obstacle-cleaning";
 
-    /** Beschreibung einer Einstellung. */
+    /** Description of a setting. */
     public static final class Def {
+        /** Channel id. */
         public final String channel;
+        /** Item type of the channel. */
         public final String itemType;
+        /** Channel type id. */
         public final String channelTypeId;
+        /** German label (the English one comes from {@link MovaLabels}). */
         public final String label;
+        /** Where the value is stored. */
         public final Kind kind;
+        /** MIoT service id. */
         public final int siid;
+        /** MIoT property id. */
         public final int piid;
+        /** Key in the auto switch list (only for {@link Kind#AUTO}). */
         public final String key;
+        /** Bit in the AI setting (only for {@link Kind#AI_BIT}). */
         public final int bit;
+        /** Option names per code for String channels, or null for switches and numbers. */
         public final @Nullable Map<Integer, String> names;
 
         Def(String channel, String itemType, String channelTypeId, String label, Kind kind, int siid, int piid,
@@ -74,7 +92,7 @@ public final class MovaSettings {
             this.names = names;
         }
 
-        /** Liefert den Code zu einem Namen oder null. */
+        /** Returns the code of a name or null. */
         public @Nullable Integer codeOf(String text) {
             Map<Integer, String> n = names;
             if (n == null) {
@@ -88,6 +106,7 @@ public final class MovaSettings {
             return null;
         }
 
+        /** Returns the option name of a code, or the code itself if it has no name. */
         public String nameOf(int code) {
             Map<Integer, String> n = names;
             String name = n == null ? null : n.get(code);
@@ -95,13 +114,15 @@ public final class MovaSettings {
         }
     }
 
+    /** All settings. */
     public static final List<Def> DEFS = buildDefs();
 
-    /** Zusätzlich nur zur Diagnose gelesen (Rohwerte im Log). */
+    /** Read additionally for diagnostics only (raw values in the log). */
     private static final int[][] EXTRA_READ = { { 28, 58 }, { 28, 106 }, { 28, 99 }, { 15, 2 }, { 15, 3 }, { 28, 95 }, { 28, 66 },
             { 28, 67 }, { 28, 68 }, { 27, 17 }, { 27, 18 }, { 27, 21 }, { 4, 37 }, { 4, 25 }, { 4, 52 },
             { 4, 11 }, { 4, 59 }, { 27, 43 }, { 27, 44 }, { 28, 109 }, { 28, 14 } };
 
+    /** siid/piid pairs that are read for the settings. */
     public static final int[][] READ_PAIRS = buildReadPairs();
 
     private MovaSettings() {
@@ -124,14 +145,14 @@ public final class MovaSettings {
         lds.put(2, "extreme");
 
         List<Def> l = new ArrayList<>();
-        // Teppich
+        // carpet
         l.add(new Def(CHANNEL_CARPET_CLEANING, "String", "carpet-cleaning-channel", "Teppichreinigung", Kind.PROP, 4,
                 36, "", 0, carpet));
         l.add(sw("carpet-boost", "Teppich-Boost", Kind.PROP, 4, 12, "", 0));
         l.add(sw("carpets-first", "Zuerst Teppiche reinigen", Kind.PROP, 28, 2, "", 0));
         l.add(sw("side-brush-carpet-rotate", "Seitenbürste rotiert auf Teppich", Kind.PROP, 28, 29, "", 0));
         l.add(sw("intensive-carpet-cleaning", "Intensive Teppichreinigung", Kind.AUTO, 4, 50, "CarpetFineClean", 0));
-        // Boden
+        // floor
         l.add(new Def("auto-lds", "String", "auto-lds-channel", "LDS automatisch anheben", Kind.PROP, 28, 3, "", 0,
                 lds));
         l.add(new Def("low-lying-frequency", "String", "low-lying-frequency-channel",
@@ -141,7 +162,7 @@ public final class MovaSettings {
         l.add(sw("floor-direction-cleaning", "Reinigung in Bodenrichtung", Kind.AUTO, 4, 50, "MaterialDirectionClean",
                 0));
         l.add(sw("dynamic-obstacle-cleaning", "Dynamische Reinigung bei Hindernissen", Kind.PROP, 28, 18, "", 0));
-        // Wischpad-Erweiterung (KI)
+        // mop pad extension (AI)
         Map<Integer, String> extend = new LinkedHashMap<>();
         extend.put(7, "standard");
         extend.put(1, "intelligent");
@@ -152,7 +173,7 @@ public final class MovaSettings {
                 Kind.AUTO, 4, 50, "ExtrFreq", 0, extend));
         l.add(sw("gap-cleaning-extension", "Spalten-Reinigung erweitern", Kind.AUTO, 4, 50, "LacuneMopScalable", 0));
         l.add(sw("mopping-under-furniture", "Intensive Reinigung für Möbelfüße", Kind.AUTO, 4, 50, "MopScalable2", 0));
-        // Basisstation
+        // base station
         Map<Integer, String> autoEmpty = new LinkedHashMap<>();
         autoEmpty.put(0, "off");
         autoEmpty.put(1, "standard");
@@ -215,7 +236,7 @@ public final class MovaSettings {
                 Kind.AUTO, 4, 50, "BackWashType", 0, selfClean));
         l.add(new Def("mopping-type", "String", "mopping-type-channel", "Wischart", Kind.AUTO, 4, 50, "CleanType", 0,
                 moppingType));
-        // CleanGenius (Auto-Switch "SmartHost", Modus in 28/5)
+        // CleanGenius (auto switch "SmartHost", mode in 28/5)
         Map<Integer, String> genius = new LinkedHashMap<>();
         genius.put(0, "off");
         genius.put(1, "routine_cleaning");
@@ -227,7 +248,7 @@ public final class MovaSettings {
                 genius));
         l.add(new Def("cleangenius-mode", "String", "cleangenius-mode-channel", "CleanGenius Modus", Kind.PROP, 28, 5,
                 "", 0, geniusMode));
-        // Hindernisse überwinden
+        // obstacle crossing
         l.add(sw("obstacle-crossing", "Synchronisierte Hindernisüberquerung (aus = hürdenartig)", Kind.PROP, 28, 38, "", 0));
         l.add(sw("clearance-leg-crossing", "Hindernisüberquerung mit Stützbeinen", Kind.PROP, 28, 98, "", 0));
         l.add(sw("active-suspension-crossing", "Aktive Federung beim Überwinden", Kind.PROP, 28, 84, "", 0));
@@ -250,7 +271,7 @@ public final class MovaSettings {
 
     private static int[][] buildReadPairs() {
         List<int[]> pairs = new ArrayList<>();
-        pairs.add(new int[] { 4, 33 }); // Teppicherkennung (für Teppichreinigung/Ignorieren)
+        pairs.add(new int[] { 4, 33 }); // carpet detection (for carpet cleaning/ignoring)
         pairs.add(new int[] { SIID_AUTO_SWITCH, PIID_AUTO_SWITCH });
         pairs.add(new int[] { SIID_AI, PIID_AI });
         for (Def d : DEFS) {
@@ -267,6 +288,7 @@ public final class MovaSettings {
         return pairs.toArray(new int[0][]);
     }
 
+    /** Returns the setting of a channel id, or null. */
     public static @Nullable Def find(String channel) {
         for (Def d : DEFS) {
             if (d.channel.equals(channel)) {

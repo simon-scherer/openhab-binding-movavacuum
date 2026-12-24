@@ -41,21 +41,21 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Client für die DreameHome/Mova-Cloud-API.
+ * Client of the DreameHome/Mova cloud API.
  *
- * Ablauf und Werte entsprechen Tasshack/dreame-vacuum v2.0.1
+ * Flow and values follow Tasshack/dreame-vacuum v2.0.1
  * (DreameVacuumDreameHomeCloudProtocol):
  * <ul>
- * <li>Login per OAuth2-Password-Grant (Passwort = MD5(Passwort + Salz)), später Refresh-Token.</li>
- * <li>Alle Aufrufe mit Parametern werden signiert (sign + timestamp, siehe {@link MovaSigner}).</li>
- * <li>Zustand und Befehle laufen über "sendCommand" an einen gerätespezifischen Host
- * (dreame-iot-com-&lt;bindDomain-Präfix&gt;), Methode "get_properties" bzw. "action".</li>
+ * <li>Login with the OAuth2 password grant (password = MD5(password + salt)), later with the refresh token.</li>
+ * <li>All calls with parameters are signed (sign + timestamp, see {@link MovaSigner}).</li>
+ * <li>State and commands go through "sendCommand" to a device specific host
+ * (dreame-iot-com-&lt;bindDomain prefix&gt;), method "get_properties" or "action".</li>
  * </ul>
  *
- * WICHTIG: Die Python-Vorlage baut ihre TLS-Verbindung selbst auf und sendet einen gezielt
- * zusammengestellten Client-Hello. Ob die Cloud Verbindungen mit dem Standard-TLS von Java
- * akzeptiert, ist nicht geprüft. Schlägt schon der Login mit einem TLS-/Verbindungsfehler
- * oder einem HTTP-Fehler vor der Authentifizierung fehl, liegt es vermutlich daran.
+ * NOTE: The Python reference builds its own TLS connection and sends a specially
+ * crafted client hello. Java's standard TLS has worked with the cloud so far. If the login fails
+ * with a TLS/connection error or an HTTP error before authentication, this is the
+ * most likely cause.
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -73,7 +73,7 @@ public class MovaCloudApi {
     private final String accountType;
     private final String country;
 
-    // je Marke
+    // per brand
     private final String hostSuffix;
     private final String basicAuth;
     private final String clientSecret;
@@ -88,15 +88,25 @@ public class MovaCloudApi {
     private final Map<String, String> uidByDid = new HashMap<>();
     private int requestId = new SecureRandom().nextInt(100) + 1;
 
-    // Sitzung
+    // session
     private @Nullable String accessToken;
     private @Nullable String refreshToken;
+    private volatile @Nullable String lastLoginError;
     private @Nullable String tenantId;
     private @Nullable String region;
     private @Nullable String lang;
     private @Nullable String countryCode;
     private long expiryEpochSeconds;
 
+    /**
+     * Creates a client for one account.
+     *
+     * @param httpClient the shared HTTP client of openHAB
+     * @param username user name (e-mail) of the app account
+     * @param password password of the app account
+     * @param accountType mova, dreame or trouver
+     * @param country region of the account, e.g. eu
+     */
     public MovaCloudApi(HttpClient httpClient, String username, String password, String accountType,
             String country) {
         this.httpClient = httpClient;
@@ -143,7 +153,7 @@ public class MovaCloudApi {
         return "https://" + country + hostSuffix + ":" + MovaBindingConstants.API_PORT;
     }
 
-    /** Wie Python urllib.parse.quote(value, safe=''). */
+    /** Like Python urllib.parse.quote(value, safe=''). */
     private static String percentEncode(String value) {
         StringBuilder sb = new StringBuilder();
         for (byte b : value.getBytes(StandardCharsets.UTF_8)) {
@@ -159,7 +169,7 @@ public class MovaCloudApi {
     }
 
     private void applyBaseHeaders(Request request) {
-        // Dreame-Konten in Korea senden weder dreame-meta noch dreame-rlc (wie in der Vorlage v2.0.1)
+        // Dreame accounts in Korea send neither dreame-meta nor dreame-rlc (as in the reference v2.0.1)
         boolean kr = "kr".equals(country) && MovaBindingConstants.ACCOUNT_DREAME.equals(accountType);
         request.header("user-agent", userAgent);
         if (!kr) {
@@ -185,12 +195,34 @@ public class MovaCloudApi {
         }
     }
 
+    /** Short reason of the last rejected login for the thing status, or null. */
+    public @Nullable String getLastLoginError() {
+        return lastLoginError;
+    }
+
+    /** Extracts the error message of a rejected login response ("error_description" or "msg"), if any. */
+    private static String loginMessage(String text) {
+        try {
+            JsonObject o = JsonParser.parseString(text).getAsJsonObject();
+            for (String k : new String[] { "error_description", "msg", "message", "error" }) {
+                if (o.has(k) && o.get(k).isJsonPrimitive()) {
+                    return ": " + o.get(k).getAsString();
+                }
+            }
+        } catch (RuntimeException e) {
+            // not JSON
+        }
+        return "";
+    }
+
     /**
-     * Meldet sich an (oder erneuert mit dem Refresh-Token). Wirft bei Verbindungsfehlern eine Exception.
+     * Logs in with the stored refresh token or the password.
      *
-     * @return true bei erfolgreichem Login, false bei abgelehnten Zugangsdaten
+     * @return true on success, false if the cloud rejected the credentials (see {@link #getLastLoginError()})
+     * @throws MovaCloudException on communication errors
      */
     public synchronized boolean login() throws MovaCloudException {
+        lastLoginError = null;
         return login(true);
     }
 
@@ -238,16 +270,18 @@ public class MovaCloudApi {
                             countryCode);
                     return true;
                 }
-                logger.warn("Login response without access_token: {}", text);
+                logger.debug("Login response without access_token: {}", text);
+                lastLoginError = "no access token received";
                 return false;
             }
             if (status == 400 || status == 401 || status == 403) {
                 if (usedRefresh && allowRetryWithPassword) {
-                    // Refresh-Token abgelehnt: einmal mit Passwort neu versuchen
+                    // Refresh token rejected: try once more with the password
                     refreshToken = null;
                     return login(false);
                 }
-                logger.warn("Login rejected (HTTP {}): {}", status, text);
+                logger.debug("Login rejected (HTTP {}): {}", status, text);
+                lastLoginError = "HTTP " + status + loginMessage(text);
                 return false;
             }
             throw new MovaCloudException("Login failed: HTTP " + status + " - " + text, null);
@@ -274,16 +308,16 @@ public class MovaCloudApi {
     }
 
     /**
-     * Führt einen Cloud-Aufruf aus. Parameter werden signiert; null sendet einen leeren Body.
+     * Performs a cloud call. Parameters are signed; null sends an empty body.
      *
-     * @return geparste JSON-Antwort oder null bei HTTP-Fehler
+     * @return parsed JSON response or null on an HTTP error
      */
     private @Nullable JsonObject call(String path, @Nullable Map<String, Object> params, boolean retried)
             throws MovaCloudException {
         return call(path, params, retried, 0);
     }
 
-    /** Wie oben; bei "zu viele Anfragen" (429) oder "nicht verfügbar" (503) bis zu zwei Wiederholungen (Tasshack v2.0.2). */
+    /** Like above; retries up to two times on "too many requests" (429) or "unavailable" (503) (Tasshack v2.0.2). */
     private @Nullable JsonObject call(String path, @Nullable Map<String, Object> params, boolean retried, int attempt)
             throws MovaCloudException {
         ensureLoggedIn();
@@ -340,7 +374,7 @@ public class MovaCloudApi {
         }
     }
 
-    /** Liefert die mit dem Konto verknüpften Geräte und merkt sich deren bindDomain (Host-Anteil). */
+    /** Returns the devices of the account and remembers their bindDomain (host part). */
     public synchronized List<DeviceRecord> getDevices() throws MovaCloudException {
         JsonObject resp = call(MovaBindingConstants.DEVICE_LIST_PATH, null, false);
         List<DeviceRecord> result = new ArrayList<>();
@@ -380,7 +414,7 @@ public class MovaCloudApi {
     }
 
 
-    /** Benutzer-ID des Geräte-Besitzers; lädt bei Bedarf die Geräteliste. */
+    /** User id of the device owner; loads the device list if needed. */
     public @Nullable String getUid(String did) throws MovaCloudException {
         String uid = uidByDid.get(did);
         if (uid == null) {
@@ -391,9 +425,9 @@ public class MovaCloudApi {
     }
 
     /**
-     * Liest Ereignis-Verlaufseinträge (z. B. Reinigungsverlauf aus den Status-Ereignissen 4.1) aus der Cloud.
+     * Reads event history entries (e.g. the cleaning history from the status events 4.1) from the cloud.
      *
-     * @return Einträge (neueste zuerst, wie von der Cloud geliefert) oder null bei Fehler
+     * @return entries (newest first, as delivered by the cloud) or null on an error
      */
     public @Nullable List<JsonObject> getEventHistory(String did, int siid, int eiid, long fromEpochSeconds, int limit)
             throws MovaCloudException {
@@ -427,7 +461,7 @@ public class MovaCloudApi {
         return out;
     }
 
-    /** Modellname des Geräts (z. B. "mova.vacuum.r2582a"); lädt bei Bedarf die Geräteliste. */
+    /** Model name of the device (e.g. "mova.vacuum.r2582a"); loads the device list if needed. */
     public @Nullable String getModel(String did) throws MovaCloudException {
         String model = modelByDid.get(did);
         if (model == null) {
@@ -438,8 +472,8 @@ public class MovaCloudApi {
     }
 
     /**
-     * Liefert den Objektnamen der aktuellen Karte (Property 6.3), ggf. mit angehängtem Schlüssel
-     * ("pfad,schlüssel").
+     * Returns the object name of the current map (property 6.3), possibly with an appended key
+     * ("path,key").
      */
     public @Nullable String getObjectName(String did) throws MovaCloudException {
         Map<String, Object> params = new LinkedHashMap<>();
@@ -482,7 +516,7 @@ public class MovaCloudApi {
         return text.isEmpty() ? null : text;
     }
 
-    /** Fordert eine zeitlich begrenzte Download-Adresse für eine Datei (Karte) an. */
+    /** Requests a temporary download URL for a file (map). */
     public @Nullable String getDownloadUrl(String did, String objectName) throws MovaCloudException {
         String model = getModel(did);
         if (model == null) {
@@ -501,7 +535,7 @@ public class MovaCloudApi {
         return resp.get("data").getAsString();
     }
 
-    /** Lädt eine Datei von einer Download-Adresse als Text. */
+    /** Downloads a file from a download URL as text. */
     public @Nullable String downloadText(String url) throws MovaCloudException {
         try {
             Request request = httpClient.newRequest(url).timeout(15, TimeUnit.SECONDS);
@@ -533,9 +567,9 @@ public class MovaCloudApi {
     }
 
     /**
-     * Sendet eine MIoT-Methode ("get_properties" / "action") an das Gerät.
+     * Sends a MIoT method ("get_properties" / "action") to the device.
      *
-     * @return das "result"-Element der Antwort oder null
+     * @return the "result" element of the response or null
      */
     private @Nullable JsonElement sendCommand(String did, String method, Object params, boolean retried)
             throws MovaCloudException {
@@ -567,9 +601,9 @@ public class MovaCloudApi {
     }
 
     /**
-     * Fragt MIoT-Properties ab.
+     * Reads MIoT properties.
      *
-     * @return Liste der Einzelergebnisse (je {did, siid, piid, code, value}) oder null
+     * @return list of the single results (each {did, siid, piid, code, value}) or null
      */
     public @Nullable List<JsonObject> getProperties(String did, int[][] siidPiidPairs) throws MovaCloudException {
         List<Object> params = new ArrayList<>();
@@ -593,15 +627,15 @@ public class MovaCloudApi {
         return list;
     }
 
-    /** Führt eine MIoT-Action aus (Start/Pause/Stopp/Andocken/Suchen). */
+    /** Runs a MIoT action (start/pause/stop/dock/locate). */
     public boolean sendAction(String did, int siid, int aiid) throws MovaCloudException {
         return sendAction(did, siid, aiid, new ArrayList<>());
     }
 
     /**
-     * Führt eine MIoT-Action mit Eingabeparametern aus.
+     * Runs a MIoT action with input parameters.
      *
-     * @param in Liste von {piid, value}-Einträgen (Map mit "piid" und "value")
+     * @param in list of {piid, value} entries (map with "piid" and "value")
      */
     public boolean sendAction(String did, int siid, int aiid, List<Object> in) throws MovaCloudException {
         Map<String, Object> params = new LinkedHashMap<>();
@@ -623,7 +657,7 @@ public class MovaCloudApi {
         return true;
     }
 
-    /** Schreibt eine MIoT-Property (set_properties). Wert: Integer, Boolean oder String. */
+    /** Writes a MIoT property (set_properties). Value: Integer, Boolean or String. */
     public boolean setProperty(String did, int siid, int piid, Object value) throws MovaCloudException {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("did", did);

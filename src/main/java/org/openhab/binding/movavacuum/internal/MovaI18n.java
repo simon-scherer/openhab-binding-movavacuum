@@ -30,10 +30,12 @@ public final class MovaI18n {
     private MovaI18n() {
     }
 
+    /** Sets the locale provider of openHAB (null when the binding stops). */
     public static void setLocaleProvider(@Nullable LocaleProvider provider) {
         localeProvider = provider;
     }
 
+    /** True if openHAB is set to German. */
     public static boolean isGerman() {
         LocaleProvider p = localeProvider;
         return p != null && "de".equals(p.getLocale().getLanguage());

@@ -36,9 +36,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Entschlüsselt und liest die Kartendaten der Cloud (Aufbau nach Tasshack/dreame-vacuum v2.0.1):
- * Base64 (URL-sicher) -> optional AES-CBC -> zlib -> 27 Byte Kopf + Bild (Breite x Höhe Bytes) + JSON.
- * Aktuell werden nur die Räume (JSON-Teil "seg_inf") ausgewertet.
+ * Decrypts and reads the map data of the cloud (format as in Tasshack/dreame-vacuum v2.0.1):
+ * Base64 (URL safe) -> optional AES-CBC -> zlib -> 27 byte header + image (width x height bytes) + JSON.
+ * Reads rooms, room settings, positions, obstacles and the fields needed by the handler.
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -47,7 +47,7 @@ public final class MovaMap {
 
     private static final int HEADER_SIZE = 27;
 
-    /** Je Modell hinterlegter AES-Anfangswert (IV) aus der Referenz-Integration. */
+    /** AES initialisation vector (IV) per model, taken from the reference integration. */
     private static final Map<String, String> IV_BY_MODEL = Map.of("r2582a", "NRwnBj5FsNPgBNbT");
 
     private static final String[] TYPE_NAMES = { "Raum", "Wohnzimmer", "Hauptschlafzimmer", "Arbeitszimmer",
@@ -57,18 +57,26 @@ public final class MovaMap {
             "Dining Hall", "Bathroom", "Balcony", "Corridor", "Utility Room", "Closet", "Meeting Room", "Office",
             "Fitness Area", "Recreation Area", "Secondary Bedroom" };
 
-    /** Ein Raum der Karte. */
+    /** A room of the map. */
     public static final class Room {
+        /** Room id (segment number). */
         public final int id;
+        /** Room name; the type name if the room has no own name. */
         public final String name;
-        /** Einstellungen aus "cleanset" (null = nicht vorhanden). */
+        /** Suction level from "cleanset" (0 quiet .. 3 turbo), null = not present. */
         public @Nullable Integer suction;
-        public @Nullable Integer waterVolume; // 1 niedrig, 2 mittel, 3 hoch
-        public @Nullable Integer wetnessLevel; // genaue Wasserstufe, falls vorhanden
+        /** Water volume: 1 low, 2 medium, 3 high. */
+        public @Nullable Integer waterVolume;
+        /** Exact water level, if present. */
+        public @Nullable Integer wetnessLevel;
+        /** Number of cleaning passes (1-3). */
         public @Nullable Integer times;
-        public @Nullable Integer mode; // 0 saugen, 1 wischen, 2 beides, 3 erst saugen dann wischen
-        public @Nullable Integer order; // Reinigungsreihenfolge (1 = zuerst), null = keine
-        public @Nullable Long lastCleaned; // Unix-Zeit in Sekunden
+        /** Cleaning mode: 0 sweeping, 1 mopping, 2 both, 3 mopping after sweeping. */
+        public @Nullable Integer mode;
+        /** Cleaning order (1 = first), null = none. */
+        public @Nullable Integer order;
+        /** Last cleaning as Unix time in seconds. */
+        public @Nullable Long lastCleaned;
 
         Room(int id, String name) {
             this.id = id;
@@ -76,32 +84,45 @@ public final class MovaMap {
         }
     }
 
-    /** Ergebnis der Auswertung. */
+    /** Result of the decoding. */
     public static final class Result {
+        /** Id of the map. */
         public final int mapId;
+        /** Id of the map frame. */
         public final int frameId;
+        /** Width of the map image in pixels. */
         public final int width;
+        /** Height of the map image in pixels. */
         public final int height;
+        /** JSON part of the map (merged with the saved map where needed). */
         public final JsonObject json;
+        /** Rooms with an area in the map image. */
         public final List<Room> rooms;
-        /** Einträge der Karte ohne Fläche im Bild (z. B. nach dem Zusammenlegen von Räumen), nicht in rooms. */
+        /** Map entries without an area in the image (e.g. after merging rooms), not in rooms. */
         public final List<Room> unmapped;
-        /** Diagnose: Bildgröße, Pixelwert-Häufigkeit und seg_inf der Raumkarte. */
+        /** Diagnostics: image size, pixel value histogram and seg_inf of the room map. */
         public String diagnostics = "";
-        /** Kartenbild der Raumkarte (Breite x Höhe Bytes) und Umrechnung Karten-Koordinaten -> Pixel. */
+        /** Image of the room map (width x height bytes) and conversion of map coordinates to pixels. */
         public byte[] image = new byte[0];
+        /** Width of {@link #image} in pixels. */
         public int imgWidth;
+        /** Height of {@link #image} in pixels. */
         public int imgHeight;
+        /** Map coordinate (mm) of the left image edge. */
         public int left;
+        /** Map coordinate (mm) of the top image edge. */
         public int top;
+        /** Size of one pixel in mm. */
         public int grid;
+        /** Position of the robot (x, y in mm) or null. */
         public int @Nullable [] robot;
+        /** Position of the station (x, y in mm) or null. */
         public int @Nullable [] charger;
-        /** Drehung der Karte in Grad (Kartenfeld "mra"), 0 wenn unbekannt. */
+        /** Rotation of the map in degrees (map field "mra"), 0 if unknown. */
         public int rotation;
         /**
-         * Kartenformat Version 3 (Tasshack 2.0.5: erkennbar an saveMapId, cover, diff oder curtain). Bestimmt u. a. die
-         * Feldpositionen in den Hindernis-Einträgen.
+         * Map format version 3 (Tasshack 2.0.5: recognised by saveMapId, cover, diff or curtain). Determines, among
+         * other things, the field positions in the obstacle entries.
          */
         public boolean version3;
 
@@ -120,18 +141,18 @@ public final class MovaMap {
     private MovaMap() {
     }
 
-    /** Eingebauter IV für ein Modell (Teil nach dem letzten Punkt, z. B. "r2582a") oder null. */
+    /** Built-in IV of a model (part after the last dot, e.g. "r2582a") or null. */
     public static @Nullable String ivForModel(String model) {
         String shortModel = model.substring(model.lastIndexOf('.') + 1);
         return IV_BY_MODEL.get(shortModel);
     }
 
     /**
-     * Dekodiert eine Karte.
+     * Decodes a map.
      *
-     * @param rawIn Inhalt der heruntergeladenen Datei
-     * @param keyIn Schlüssel aus dem Objektnamen ("Pfad,Schlüssel") oder null
-     * @param iv AES-Anfangswert (16 Zeichen), nur nötig wenn verschlüsselt wird
+     * @param rawIn content of the downloaded file
+     * @param keyIn key from the object name ("path,key") or null
+     * @param iv AES initialisation vector (16 characters), only needed for encrypted maps
      */
     public static Result decode(String rawIn, @Nullable String keyIn, @Nullable String iv)
             throws MovaCloudException {
@@ -190,7 +211,7 @@ public final class MovaMap {
                     + json.get("seg_inf") + ", Felder: " + summary(json);
         }
         if (!found.isEmpty()) {
-            // Nur Räume mit Fläche im Bild (Pixel: Bit 7 = Wand, sonst unteren 6 Bit = Raum-Nummer)
+            // Only rooms with an area in the image (pixel: bit 7 = wall, otherwise the lower 6 bits = room id)
             java.util.Set<Integer> present = new java.util.HashSet<>();
             for (int i = 0; i < width * height; i++) {
                 int px = plain[HEADER_SIZE + i] & 0xff;
@@ -203,7 +224,7 @@ public final class MovaMap {
                 (present.contains(r.id) ? kept : unmapped).add(r);
             }
             if (kept.isEmpty()) {
-                unmapped.clear(); // Bildformat unklar: lieber alles anzeigen als nichts
+                unmapped.clear(); // unknown image format: better show everything than nothing
             } else {
                 found = kept;
             }
@@ -211,7 +232,7 @@ public final class MovaMap {
         Result nestedResult = null;
         JsonElement rism = json.get("rism");
         if (found.isEmpty() && rism != null && rism.isJsonPrimitive() && !rism.getAsString().isEmpty()) {
-            // Die laufende Karte enthält keine Räume; sie stecken in der gespeicherten Karte ("rism").
+            // The current map contains no rooms; they are in the saved map ("rism").
             try {
                 Result nested = decode(rism.getAsString(), null, iv);
                 nestedResult = nested;
@@ -223,7 +244,7 @@ public final class MovaMap {
             }
         }
         applyRoomSettings(json, found);
-        // In der App ausgeblendete Räume stehen im Kartenfeld "delsr" (Liste von Raum-Nummern)
+        // Rooms hidden in the app are listed in the map field "delsr" (list of room ids)
         java.util.Set<Integer> hidden = hiddenIds(json);
         if (!hidden.isEmpty()) {
             List<Room> visible = new ArrayList<>();
@@ -243,7 +264,7 @@ public final class MovaMap {
         result.version3 = isVersion3(json);
         result.robot = point(json.get("robot"));
         result.charger = point(json.get("charger"));
-        // Tasshack 2.0.5: Bei Karten der Version 3 stehen aktuelle Positionen von Roboter und Station im Objekt "cover"
+        // Tasshack 2.0.5: on version 3 maps the current positions of robot and station are in the object "cover"
         JsonElement cover = json.get("cover");
         if (cover != null && cover.isJsonObject()) {
             int @Nullable [] r = point(cover.getAsJsonObject().get("robot"));
@@ -257,8 +278,8 @@ public final class MovaMap {
         }
         result.rotation = (int) longOf(json.get("mra"), 0);
         if (nestedResult != null) {
-            // Felder der gespeicherten Karte (seg_inf, delsr, mop_type_with_order, ...) übernehmen, soweit die
-            // laufende Karte sie nicht selbst enthält; sonst schlagen z. B. Räume bearbeiten oder Raumfortschritt fehl
+            // Take over fields of the saved map (seg_inf, delsr, mop_type_with_order, ...) that the current map
+            // does not contain itself; otherwise e.g. editing rooms or the room progress fail
             for (Map.Entry<String, JsonElement> e : nestedResult.json.entrySet()) {
                 if (!json.has(e.getKey())) {
                     json.add(e.getKey(), e.getValue());
@@ -323,7 +344,7 @@ public final class MovaMap {
         }
     }
 
-    /** Liest cleanset, cleanareaorder und area_complete_clean_time (falls in dieser Karte vorhanden). */
+    /** Reads cleanset, cleanareaorder and area_complete_clean_time (if present in this map). */
     private static void applyRoomSettings(JsonObject json, List<Room> rooms) {
         JsonObject cleanset = null;
         JsonElement cs = json.get("cleanset");
@@ -377,7 +398,7 @@ public final class MovaMap {
         }
     }
 
-    /** Liste der Form [{"1":4},{"2":2}] als Map Raum-Nummer -> Wert. */
+    /** List of the form [{"1":4},{"2":2}] as map room id -> value. */
     private static Map<Integer, Integer> idMap(@Nullable JsonElement el) {
         Map<Integer, Integer> m = new java.util.HashMap<>();
         if (el == null || !el.isJsonArray()) {
@@ -391,15 +412,15 @@ public final class MovaMap {
                 try {
                     m.put(Integer.parseInt(e.getKey()), e.getValue().getAsInt());
                 } catch (RuntimeException ex) {
-                    // ungültiger Eintrag wird ignoriert
+                    // invalid entry is ignored
                 }
             }
         }
         return m;
     }
 
-    /** Liest [x,y] als Array oder als Text "[x,y]". */
-    /** Kartenformat Version 3 nach Tasshack 2.0.5 (Felder saveMapId, cover, diff oder curtain vorhanden). */
+    /** Reads [x,y] as array or as text "[x,y]". */
+    /** Map format version 3 as in Tasshack 2.0.5 (fields saveMapId, cover, diff or curtain present). */
     static boolean isVersion3(JsonObject json) {
         return json.has("saveMapId") || json.has("cover") || json.has("diff") || json.has("curtain");
     }
@@ -414,7 +435,7 @@ public final class MovaMap {
                 return new int[] { arr.getAsJsonArray().get(0).getAsInt(), arr.getAsJsonArray().get(1).getAsInt() };
             }
         } catch (RuntimeException e) {
-            // nicht lesbar
+            // not readable
         }
         return null;
     }
@@ -435,18 +456,18 @@ public final class MovaMap {
                 try {
                     ids.add(e.getAsInt());
                 } catch (RuntimeException ex) {
-                    // ungültiger Eintrag wird ignoriert
+                    // invalid entry is ignored
                 }
             }
         }
         return ids;
     }
 
-    /** Alle Felder außer Karten-Blobs, je auf 300 Zeichen gekürzt (nur für die Diagnose). */
+    /** All fields except map blobs, each cut to 300 characters (diagnostics only). */
     private static String summary(JsonObject json) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, JsonElement> e : json.entrySet()) {
-            if (e.getKey().equals("rism") || e.getKey().equals("seg_inf")) {
+            if ("rism".equals(e.getKey()) || "seg_inf".equals(e.getKey())) {
                 continue;
             }
             String v = e.getValue().toString();

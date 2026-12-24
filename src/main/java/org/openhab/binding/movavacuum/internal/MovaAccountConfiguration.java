@@ -15,16 +15,21 @@ package org.openhab.binding.movavacuum.internal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * Konfiguration der Account-Bridge (Thing-Type "account").
+ * Configuration of the account bridge (thing type "account").
  *
  * @author Simon Scherer - Initial contribution
  */
 @NonNullByDefault
 public class MovaAccountConfiguration {
 
+    /** User name (e-mail) of the app account. */
     public String username = "";
+    /** Password of the app account. */
     public String password = "";
+    /** App of the account: mova, dreame or trouver. */
     public String accountType = "mova";
+    /** Region of the account (cloud server), e.g. eu. */
     public String country = "eu";
+    /** Polling interval of the state in seconds. */
     public int pollingInterval = 20;
 }

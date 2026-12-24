@@ -16,7 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Fehler bei der Kommunikation mit der Mova/DreameHome-Cloud.
+ * Error while communicating with the Mova/DreameHome cloud.
  *
  * @author Simon Scherer - Initial contribution
  */
@@ -25,6 +25,12 @@ public class MovaCloudException extends Exception {
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Creates the exception.
+     *
+     * @param message description of the problem
+     * @param cause underlying exception or null
+     */
     public MovaCloudException(String message, @Nullable Throwable cause) {
         super(message, cause);
     }
