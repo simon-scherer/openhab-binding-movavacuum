@@ -79,9 +79,14 @@ jobs:
           git commit -am "Format code with Spotless"
           git push
 
+      - name: Check formatting of the binding (Spotless)
+        working-directory: openhab-addons
+        run: mvn -B spotless:check -pl :$BUNDLE
+
       - name: Build and test
         working-directory: openhab-addons
-        run: mvn -B clean install -pl :$BUNDLE -am
+        # the reactor POMs are modified above, so Spotless only checks the binding (previous step)
+        run: mvn -B clean install -pl :$BUNDLE -am -Dspotless.check.skip=true
 
       - name: Name the JAR after the binding version
         run: |
