@@ -70,8 +70,8 @@ public final class MovaMapRenderer {
      * @param dark dark theme instead of light theme
      * @param obstacles obstacle positions in map units (x, y), may be empty
      */
-    public static byte[] render(MovaMap.Result r, int rotation, boolean flipVertical, boolean showHidden,
-            int maxSize, String labelMode, boolean dark, List<int[]> obstacles) throws IOException {
+    public static byte[] render(MovaMap.Result r, int rotation, boolean flipVertical, boolean showHidden, int maxSize,
+            String labelMode, boolean dark, List<int[]> obstacles) throws IOException {
         int w = r.imgWidth;
         int h = r.imgHeight;
         if (w <= 0 || h <= 0 || r.image.length < w * h) {
@@ -191,8 +191,9 @@ public final class MovaMapRenderer {
             BufferedImage padded = new BufferedImage((maxX - minX + 1) * scale + 2 * m,
                     (maxY - minY + 1) * scale + 2 * m, BufferedImage.TYPE_INT_ARGB);
             Graphics2D pg = padded.createGraphics();
-            pg.drawImage(img.getSubimage(minX * scale, minY * scale, (maxX - minX + 1) * scale,
-                    (maxY - minY + 1) * scale), m, m, null);
+            pg.drawImage(
+                    img.getSubimage(minX * scale, minY * scale, (maxX - minX + 1) * scale, (maxY - minY + 1) * scale),
+                    m, m, null);
             pg.dispose();
             out = padded;
             offX = minX * scale - m;
@@ -287,8 +288,8 @@ public final class MovaMapRenderer {
     }
 
     private static void labels(Graphics2D g, MovaMap.Result r, Transform t, Theme theme, String labelMode,
-            int[] colorIndex, Map<Integer, MovaMap.Room> roomById, int[] rMinX, int[] rMinY, int[] rMaxX,
-            int[] rMaxY, int scale, int deg) {
+            int[] colorIndex, Map<Integer, MovaMap.Room> roomById, int[] rMinX, int[] rMinY, int[] rMaxX, int[] rMaxY,
+            int scale, int deg) {
         boolean numberOnly = "number".equalsIgnoreCase(labelMode);
         boolean both = "both".equalsIgnoreCase(labelMode);
         boolean quarter = deg == 90 || deg == 270;
@@ -352,8 +353,7 @@ public final class MovaMapRenderer {
 
             Color bubble = new Color(theme.bubbles[colorIndex[id] % theme.bubbles.length]);
             g.setColor(new Color(255, 255, 255, 230));
-            g.fillOval(cx - bubbleR - scale, bubbleY - bubbleR - scale, 2 * (bubbleR + scale),
-                    2 * (bubbleR + scale));
+            g.fillOval(cx - bubbleR - scale, bubbleY - bubbleR - scale, 2 * (bubbleR + scale), 2 * (bubbleR + scale));
             g.setColor(bubble);
             g.fillOval(cx - bubbleR, bubbleY - bubbleR, 2 * bubbleR, 2 * bubbleR);
             g.setFont(bubbleFont);
@@ -388,8 +388,8 @@ public final class MovaMapRenderer {
      * Searches the room pixel closest to the room's centroid around which a block of (2*hw+1) x (2*hh+1) pixels
      * lies completely inside the room. Returns null if there is no such place.
      */
-    static int @org.eclipse.jdt.annotation.Nullable [] fitBlock(MovaMap.Result r, int id, int minX, int minY,
-            int maxX, int maxY, int hw, int hh) {
+    static int @org.eclipse.jdt.annotation.Nullable [] fitBlock(MovaMap.Result r, int id, int minX, int minY, int maxX,
+            int maxY, int hw, int hh) {
         long sx = 0;
         long sy = 0;
         long n = 0;

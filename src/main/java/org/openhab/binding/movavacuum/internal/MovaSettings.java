@@ -118,8 +118,8 @@ public final class MovaSettings {
     public static final List<Def> DEFS = buildDefs();
 
     /** Read additionally for diagnostics only (raw values in the log). */
-    private static final int[][] EXTRA_READ = { { 28, 58 }, { 28, 106 }, { 28, 99 }, { 15, 2 }, { 15, 3 }, { 28, 95 }, { 28, 66 },
-            { 28, 67 }, { 28, 68 }, { 27, 17 }, { 27, 18 }, { 27, 21 }, { 4, 37 }, { 4, 25 }, { 4, 52 },
+    private static final int[][] EXTRA_READ = { { 28, 58 }, { 28, 106 }, { 28, 99 }, { 15, 2 }, { 15, 3 }, { 28, 95 },
+            { 28, 66 }, { 28, 67 }, { 28, 68 }, { 27, 17 }, { 27, 18 }, { 27, 21 }, { 4, 37 }, { 4, 25 }, { 4, 52 },
             { 4, 11 }, { 4, 59 }, { 27, 43 }, { 27, 44 }, { 28, 109 }, { 28, 14 } };
 
     /** siid/piid pairs that are read for the settings. */
@@ -249,7 +249,8 @@ public final class MovaSettings {
         l.add(new Def("cleangenius-mode", "String", "cleangenius-mode-channel", "CleanGenius Modus", Kind.PROP, 28, 5,
                 "", 0, geniusMode));
         // obstacle crossing
-        l.add(sw("obstacle-crossing", "Synchronisierte Hindernisüberquerung (aus = hürdenartig)", Kind.PROP, 28, 38, "", 0));
+        l.add(sw("obstacle-crossing", "Synchronisierte Hindernisüberquerung (aus = hürdenartig)", Kind.PROP, 28, 38, "",
+                0));
         l.add(sw("clearance-leg-crossing", "Hindernisüberquerung mit Stützbeinen", Kind.PROP, 28, 98, "", 0));
         l.add(sw("active-suspension-crossing", "Aktive Federung beim Überwinden", Kind.PROP, 28, 84, "", 0));
         l.add(sw("lift-chassis-on-carpet", "Chassis auf Teppich anheben", Kind.PROP, 28, 60, "", 0));

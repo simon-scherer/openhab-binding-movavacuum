@@ -64,8 +64,8 @@ public final class MovaCommands {
      * Options after '@' (separated by '/'): times=1-3, suction=quiet..turbo or 0-3, water=n, and for rooms
      * "room" (use the stored room settings). Returns {times, suction, water}.
      */
-    static int[] options(String options, int defSuction, int defWater, String what,
-            MovaMap.@Nullable Room storedRoom, boolean allowRoom) {
+    static int[] options(String options, int defSuction, int defWater, String what, MovaMap.@Nullable Room storedRoom,
+            boolean allowRoom) {
         int times = 1;
         int suction = defSuction;
         int water = defWater;
@@ -281,7 +281,6 @@ public final class MovaCommands {
                 }
             }
         }
-        return "{\"spdv\":" + velocity + ",\"spdw\":" + rotation + ",\"audio\":\"false\",\"random\":" + random
-                + "}";
+        return "{\"spdv\":" + velocity + ",\"spdw\":" + rotation + ",\"audio\":\"false\",\"random\":" + random + "}";
     }
 }

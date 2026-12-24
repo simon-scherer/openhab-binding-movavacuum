@@ -139,7 +139,8 @@ public class MovaMapTest {
 
     @Test
     public void encryptedMapWithoutIvFails() {
-        assertThrows(MovaCloudException.class, () -> MovaMap.decode(encode(rawMap(roomsJson(), true)) + ",key", null, null));
+        assertThrows(MovaCloudException.class,
+                () -> MovaMap.decode(encode(rawMap(roomsJson(), true)) + ",key", null, null));
     }
 
     @Test

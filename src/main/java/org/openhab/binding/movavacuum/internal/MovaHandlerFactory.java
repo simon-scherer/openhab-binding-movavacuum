@@ -38,8 +38,8 @@ import org.osgi.service.component.annotations.Reference;
 @Component(configurationPid = "binding.movavacuum", service = ThingHandlerFactory.class)
 public class MovaHandlerFactory extends BaseThingHandlerFactory {
 
-    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set
-            .of(MovaBindingConstants.THING_TYPE_ACCOUNT, MovaBindingConstants.THING_TYPE_VACUUM);
+    private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(MovaBindingConstants.THING_TYPE_ACCOUNT,
+            MovaBindingConstants.THING_TYPE_VACUUM);
 
     private final HttpClient httpClient;
 

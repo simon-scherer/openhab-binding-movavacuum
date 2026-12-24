@@ -28,7 +28,9 @@ public class MovaVacuumConfiguration {
     /** Polling interval of the settings (carpet, floor, ...) in seconds. */
     public int settingsInterval = 20;
 
-    /** Optional: AES initialisation vector (16 characters) for decrypting the map; empty = built-in value of the model. */
+    /**
+     * Optional: AES initialisation vector (16 characters) for decrypting the map; empty = built-in value of the model.
+     */
     public String mapKey = "";
 
     /** Rotation of the map image in degrees: -1 = automatic (value of the map), otherwise 0, 90, 180 or 270. */
