@@ -38,7 +38,7 @@ the old `org.openhab.binding.movavacuum-*.jar` from the `addons` folder first, o
 There is no automatic discovery yet. After the account bridge is online, the binding writes one line per device
 to the openHAB log:
 
-```
+```text
 Mova/Dreame device found: did=123456789 model=mova.vacuum.r2582a name=Robbi
 ```
 
