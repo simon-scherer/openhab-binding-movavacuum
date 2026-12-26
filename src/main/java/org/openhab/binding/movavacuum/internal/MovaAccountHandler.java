@@ -59,7 +59,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         MovaAccountConfiguration config = getConfigAs(MovaAccountConfiguration.class);
         if (config.username.isBlank() || config.password.isBlank()) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                     "Username and password must be set");
             return;
         }
@@ -77,7 +77,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
         try {
             if (!api.login()) {
                 String reason = api.getLastLoginError();
-                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                         "Login rejected - check credentials, account type and region"
                                 + (reason != null ? " (" + reason + ")" : ""));
                 return;
@@ -88,7 +88,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
         } catch (MovaCloudException e) {
             // The thing status shows the problem; the login is retried every 2 minutes
             logger.debug("Mova cloud login failed: {}", e.getMessage());
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
 
