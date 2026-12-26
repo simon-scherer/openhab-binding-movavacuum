@@ -59,8 +59,7 @@ public class MovaAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         MovaAccountConfiguration config = getConfigAs(MovaAccountConfiguration.class);
         if (config.username.isBlank() || config.password.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                    "Username and password must be set");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Username and password must be set");
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
