@@ -56,7 +56,7 @@ Reihenfolge und letzter Reinigung, sortiert nach der Reinigungsreihenfolge der A
 
 `org.openhab.binding.movavacuum-<version>.jar` unter
 [Releases](https://github.com/simon-scherer/openhab-binding-movavacuum/releases) herunterladen und in den Ordner
-`addons` von openHAB kopieren (gebaut für openHAB 5.2.5, läuft mit 5.2.x).
+`addons` von openHAB kopieren (gebaut für openHAB 5.3.0, läuft mit 5.3.x; für openHAB 5.2.x Version 0.9.x verwenden).
 
 ## Versionierung
 

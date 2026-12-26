@@ -25,10 +25,10 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.movavacuum.internal.dto.DeviceRecord;
 import org.slf4j.Logger;
@@ -167,29 +167,33 @@ public class MovaCloudApi {
         return sb.toString();
     }
 
+    private static void setHeader(Request request, String name, String value) {
+        request.headers(headers -> headers.put(name, value));
+    }
+
     private void applyBaseHeaders(Request request) {
         // Dreame accounts in Korea send neither dreame-meta nor dreame-rlc (as in the reference v2.0.1)
         boolean kr = "kr".equals(country) && MovaBindingConstants.ACCOUNT_DREAME.equals(accountType);
-        request.header("user-agent", userAgent);
+        setHeader(request, "user-agent", userAgent);
         if (!kr) {
-            request.header("dreame-meta", MovaSigner.metaHeader(versionId, withMetaHashes, username, visitorHash));
+            setHeader(request, "dreame-meta", MovaSigner.metaHeader(versionId, withMetaHashes, username, visitorHash));
         }
-        request.header("accept-encoding", "gzip");
+        setHeader(request, "accept-encoding", "gzip");
         String r = region;
         String l = lang;
         String c = countryCode;
         if (!kr && r != null && l != null && c != null) {
             try {
-                request.header("dreame-rlc", MovaSigner.rlcHeader(r, l, c, clientSecret));
+                setHeader(request, "dreame-rlc", MovaSigner.rlcHeader(r, l, c, clientSecret));
             } catch (GeneralSecurityException e) {
                 logger.debug("Could not create the dreame-rlc header: {}", e.getMessage());
             }
         }
         String t = tenantId;
-        request.header("tenant-id", t != null ? t : defaultTenantId);
-        request.header("authorization", "Basic " + basicAuth);
+        setHeader(request, "tenant-id", t != null ? t : defaultTenantId);
+        setHeader(request, "authorization", "Basic " + basicAuth);
         if (MovaBindingConstants.ACCOUNT_MOVA.equals(accountType)) {
-            request.header("dreame-psd", "new");
+            setHeader(request, "dreame-psd", "new");
         }
     }
 
@@ -244,8 +248,7 @@ public class MovaCloudApi {
             Request request = httpClient.newRequest(apiBase() + MovaBindingConstants.LOGIN_PATH).method(HttpMethod.POST)
                     .timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             applyBaseHeaders(request);
-            request.content(
-                    new StringContentProvider("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
+            request.body(new StringRequestContent("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
             ContentResponse response = request.send();
             int status = response.getStatus();
             String text = response.getContentAsString();
@@ -324,14 +327,14 @@ public class MovaCloudApi {
             applyBaseHeaders(request);
             String t = accessToken;
             if (t != null) {
-                request.header("dreame-auth", t);
+                setHeader(request, "dreame-auth", t);
             }
             if (params != null) {
                 String body = MovaSigner.toJson(MovaSigner.signed(params, System.currentTimeMillis(), clientSecret),
                         false);
-                request.content(new StringContentProvider("application/json", body, StandardCharsets.UTF_8));
+                request.body(new StringRequestContent("application/json", body, StandardCharsets.UTF_8));
             } else {
-                request.header("content-type", "application/json");
+                setHeader(request, "content-type", "application/json");
             }
             ContentResponse response = request.send();
             int status = response.getStatus();
@@ -535,8 +538,8 @@ public class MovaCloudApi {
     public @Nullable String downloadText(String url) throws MovaCloudException {
         try {
             Request request = httpClient.newRequest(url).timeout(15, TimeUnit.SECONDS);
-            request.header("user-agent", "okhttp/4.12.0");
-            request.header("accept-encoding", "gzip");
+            setHeader(request, "user-agent", "okhttp/4.12.0");
+            setHeader(request, "accept-encoding", "gzip");
             ContentResponse response = request.send();
             if (response.getStatus() == 200) {
                 return response.getContentAsString();
