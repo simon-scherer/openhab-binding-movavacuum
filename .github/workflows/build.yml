@@ -16,6 +16,11 @@ on:
         description: "Create a release with this tag, e.g. v0.9.1 (must match the version in pom.xml); empty = build only"
         required: false
         default: ""
+      draft:
+        description: "Create the release as a draft (not public, publish it on GitHub after testing)"
+        type: boolean
+        required: false
+        default: false
       format:
         description: "Format the code with Spotless (mvn spotless:apply) and commit the result"
         type: boolean
@@ -118,6 +123,7 @@ jobs:
           tag_name: ${{ inputs.release || github.ref_name }}
           name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
+          draft: ${{ inputs.draft || false }}
           prerelease: ${{ startsWith(env.BINDING_VERSION, '0.') }}
           files: out/*.jar
           generate_release_notes: true

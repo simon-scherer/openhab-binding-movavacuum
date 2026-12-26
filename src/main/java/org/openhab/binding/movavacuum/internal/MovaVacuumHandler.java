@@ -230,7 +230,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         mapSize = config.mapSize;
         mapLabels = config.mapLabels;
         if (did.isEmpty()) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                     "Device ID (did) missing - see the openHAB log when the account bridge starts");
             return;
         }
@@ -297,18 +297,18 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private void poll() {
         Bridge bridge = getBridge();
         if (bridge == null || bridge.getStatus() != ThingStatus.ONLINE) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE, "Account bridge is not online");
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "Account bridge is not online");
             return;
         }
         MovaCloudApi api = getCloudApi();
         if (api == null) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_UNINITIALIZED);
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "Account bridge is not ready");
             return;
         }
         try {
             Map<String, JsonElement> values = fetch(api, POLL_PROPERTIES);
             if (values == null) {
-                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         "No response from the device (property query)");
                 return;
             }
@@ -346,7 +346,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             }
             pollCounter++;
         } catch (MovaCloudException e) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         } catch (RuntimeException e) {
             // must not end the polling job (a failed job does not run again)
             logger.warn("Unexpected error while polling: {}", e.toString(), e);
