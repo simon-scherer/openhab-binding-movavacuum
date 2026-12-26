@@ -18,7 +18,7 @@ regional settings (German or English).
 
 Download `org.openhab.binding.movavacuum-<version>.jar` from the
 [releases](https://github.com/simon-scherer/openhab-binding-movavacuum/releases) and copy it into the `addons` folder
-of openHAB (built for openHAB 5.2.5, works with 5.2.x).
+of openHAB (built for openHAB 5.3.0, works with 5.3.x; for openHAB 5.2.x use version 0.9.x).
 
 ## Versioning
 
