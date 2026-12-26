@@ -308,8 +308,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         try {
             Map<String, JsonElement> values = fetch(api, POLL_PROPERTIES);
             if (values == null) {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                        "No response from the device (property query)");
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "No response from the device (property query)");
                 return;
             }
             if (!loggedRawResponseOnce) {
