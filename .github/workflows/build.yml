@@ -1,19 +1,19 @@
 name: Build
 
 # Builds the binding with Maven inside an openhab-addons checkout of OPENHAB_VERSION.
-# The binding has its own version (<binding.version> in pom.xml, e.g. 0.9.1), independent of the openHAB version.
+# The binding has its own version (<binding.version> in pom.xml, e.g. 1.0.0), independent of the openHAB version.
 # A release is created for a pushed tag v<version> or a manual run with that tag; the tag must match pom.xml.
 # Tags/versions starting with 0. become pre-releases.
 
 on:
   push:
-    branches: [ main, openhab-5.3 ]
+    branches: [ main, openhab-5.2 ]
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
     inputs:
       release:
-        description: "Create a release with this tag, e.g. v0.9.1 (must match the version in pom.xml); empty = build only"
+        description: "Create a release with this tag, e.g. v1.0.0 (must match the version in pom.xml); empty = build only"
         required: false
         default: ""
       draft:

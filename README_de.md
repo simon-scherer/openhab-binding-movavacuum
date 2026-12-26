@@ -60,7 +60,7 @@ Reihenfolge und letzter Reinigung, sortiert nach der Reinigungsreihenfolge der A
 
 ## Versionierung
 
-Das Binding hat eine eigene Versionsnummer (z. B. 0.9.1), unabhängig von der openHAB-Version: die dritte Stelle für
+Das Binding hat eine eigene Versionsnummer (z. B. 1.0.0), unabhängig von der openHAB-Version: die dritte Stelle für
 Fehlerbehebungen, die zweite für neue Funktionen. Bei jedem Release steht dabei, für welche openHAB-Version es
 gebaut wurde. Beim Aktualisieren zuerst die alte `org.openhab.binding.movavacuum-*.jar` aus dem Ordner `addons` löschen, sonst lädt openHAB
 unter Umständen beide Versionen.

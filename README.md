@@ -22,7 +22,7 @@ of openHAB (built for openHAB 5.3.0, works with 5.3.x; for openHAB 5.2.x use ver
 
 ## Versioning
 
-The binding has its own version number (e.g. 0.9.1), independent of the openHAB version: the third digit for fixes, the
+The binding has its own version number (e.g. 1.0.0), independent of the openHAB version: the third digit for fixes, the
 second for new features. Each release states the openHAB version it was built for. When replacing the JAR, remove
 the old `org.openhab.binding.movavacuum-*.jar` from the `addons` folder first, otherwise openHAB may load both versions.
 
