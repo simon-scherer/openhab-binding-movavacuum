@@ -77,7 +77,8 @@ public class MovaCloudApiTest {
 
     @Test
     public void wrongPasswordIsRejectedNotAnError() throws Exception {
-        when(request.send()).thenThrow(unauthorized());
+        ExecutionException unauthorized = unauthorized();
+        when(request.send()).thenThrow(unauthorized);
 
         assertFalse(api.login());
         assertEquals("HTTP 401", api.getLastLoginError());
@@ -88,7 +89,8 @@ public class MovaCloudApiTest {
         ContentResponse token = answer(200, SHORT_TOKEN);
         ContentResponse newToken = answer(200, LONG_TOKEN);
         ContentResponse devices = answer(200, DEVICES);
-        when(request.send()).thenReturn(token).thenThrow(unauthorized()).thenReturn(newToken, devices);
+        ExecutionException unauthorized = unauthorized();
+        when(request.send()).thenReturn(token).thenThrow(unauthorized).thenReturn(newToken, devices);
 
         assertTrue(api.login());
         assertEquals(1, api.getDevices().size());
@@ -99,7 +101,8 @@ public class MovaCloudApiTest {
     public void expiredSessionIsRenewedOnce() throws Exception {
         ContentResponse token = answer(200, LONG_TOKEN);
         ContentResponse devices = answer(200, DEVICES);
-        when(request.send()).thenReturn(token).thenThrow(unauthorized()).thenReturn(token, devices);
+        ExecutionException unauthorized = unauthorized();
+        when(request.send()).thenReturn(token).thenThrow(unauthorized).thenReturn(token, devices);
 
         assertTrue(api.login());
         assertEquals("123456789", api.getDevices().get(0).did);
