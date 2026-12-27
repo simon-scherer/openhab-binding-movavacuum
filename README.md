@@ -144,7 +144,8 @@ Use `room-settings` to change them permanently.
 
 In a Main UI page you can follow the openHAB theme automatically, e.g. in an `oh-image-card`: `item: =themeOptions.dark === 'dark' ? 'Robbi_MapDark' : 'Robbi_Map'`.
 
-The map is loaded at startup, every 30 minutes, every minute while cleaning and shortly after a cleaning has finished.
+The map is loaded at startup, every 30 minutes and shortly after a cleaning has finished.
+While the robot is cleaning or returning, the current map is requested from the robot every minute.
 
 ### Consumables
 

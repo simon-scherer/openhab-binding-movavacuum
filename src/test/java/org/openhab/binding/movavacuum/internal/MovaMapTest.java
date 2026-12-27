@@ -154,6 +154,31 @@ public class MovaMapTest {
     }
 
     @Test
+    public void liveMapWithoutRoomsUsesRoomsOfEarlierMap() throws Exception {
+        MovaMap.Result base = MovaMap.decode(encode(rawMap(
+                roomsJson().replace("\"delsr\"", "\"combinecleanedarea\":[[1]],\"timestamp_ms\":1700000000000,\"delsr\""),
+                true)), null, null);
+        String json = "{\"robot\":[300,400],\"timestamp_ms\":1700000060000,\"combinenotcleanedarea\":[[2]]}";
+        MovaMap.Result live = MovaMap.decode(encode(rawMap(json, false)), null, null);
+        assertTrue(live.rooms.isEmpty());
+
+        MovaMap.Result r = MovaMap.withRoomsOf(live, base);
+        assertEquals(2, r.rooms.size());
+        assertArrayEquals(new int[] { 300, 400 }, r.robot);
+        assertArrayEquals(new int[] { -100, -200 }, r.charger);
+        assertEquals(W, r.imgWidth);
+        assertEquals(1_700_000_060_000L, MovaMap.timestamp(r));
+        assertNotNull(r.json.get("seg_inf"));
+        assertFalse(r.json.has("combinecleanedarea"), "progress of the earlier map must not be taken over");
+    }
+
+    @Test
+    public void uptimeIsNoTimestamp() throws Exception {
+        MovaMap.Result r = MovaMap.decode(encode(rawMap("{\"timestamp_ms\":123456}", false)), null, null);
+        assertEquals(0, MovaMap.timestamp(r));
+    }
+
+    @Test
     public void roomCentreAvoidsHoles() throws Exception {
         MovaMap.Result r = MovaMap.decode(encode(rawMap(roomsJson(), true)), null, null);
         // room 2 spans x 10..19; the centre of its bounding box (14,4) lies in the hole

@@ -21,6 +21,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
@@ -46,6 +47,18 @@ import com.google.gson.JsonParser;
 public final class MovaMap {
 
     private static final int HEADER_SIZE = 27;
+
+    /** Frame type of a complete map ("I" frame). */
+    public static final int FRAME_FULL = 'I';
+    /** Frame type of a map with only the differences to the frame before ("P" frame). */
+    public static final int FRAME_DIFFERENCE = 'P';
+
+    /** Fields that describe the running cleaning; they are never taken over from an older map. */
+    private static final Set<String> LIVE_FIELDS = Set.of("robot", "charger", "timestamp_ms", "cover", "diff",
+            "combinecleanedarea", "combineskipedarea", "combinenotcleanedarea");
+
+    /** Smaller timestamps are the uptime of the robot, not a date (same limit as in the reference). */
+    private static final long MIN_TIMESTAMP_MS = 1_577_826_000_000L;
 
     /** AES initialisation vector (IV) per model, taken from the reference integration. */
     private static final Map<String, String> IV_BY_MODEL = Map.of("r2582a", "NRwnBj5FsNPgBNbT");
@@ -90,6 +103,8 @@ public final class MovaMap {
         public final int mapId;
         /** Id of the map frame. */
         public final int frameId;
+        /** Type of the map frame: {@link #FRAME_FULL} or {@link #FRAME_DIFFERENCE}. */
+        public int frameType;
         /** Width of the map image in pixels. */
         public final int width;
         /** Height of the map image in pixels. */
@@ -252,6 +267,7 @@ public final class MovaMap {
         }
         Result result = new Result(mapId, frameId, width, height, json, found, unmapped);
         result.diagnostics = diagnostics;
+        result.frameType = plain[4] & 0xff;
         result.image = java.util.Arrays.copyOfRange(plain, HEADER_SIZE, imageSize);
         result.imgWidth = width;
         result.imgHeight = height;
@@ -296,6 +312,45 @@ public final class MovaMap {
             }
         }
         return result;
+    }
+
+    /**
+     * Adds the rooms and the room map of an earlier map to a live map that contains no rooms itself.
+     *
+     * @param live map with the current position and progress
+     * @param base earlier map with rooms
+     * @return live, if it has rooms; otherwise a new result with the rooms of base and the live data of live
+     */
+    public static Result withRoomsOf(Result live, Result base) {
+        if (!live.rooms.isEmpty()) {
+            return live;
+        }
+        JsonObject json = live.json.deepCopy();
+        for (Map.Entry<String, JsonElement> e : base.json.entrySet()) {
+            if (!json.has(e.getKey()) && !LIVE_FIELDS.contains(e.getKey())) {
+                json.add(e.getKey(), e.getValue());
+            }
+        }
+        Result result = new Result(live.mapId, live.frameId, live.width, live.height, json, base.rooms, base.unmapped);
+        result.frameType = live.frameType;
+        result.diagnostics = live.diagnostics;
+        result.image = base.image;
+        result.imgWidth = base.imgWidth;
+        result.imgHeight = base.imgHeight;
+        result.grid = base.grid;
+        result.left = base.left;
+        result.top = base.top;
+        result.robot = live.robot;
+        result.charger = live.charger != null ? live.charger : base.charger;
+        result.rotation = live.json.has("mra") ? live.rotation : base.rotation;
+        result.version3 = live.version3 || base.version3;
+        return result;
+    }
+
+    /** Time of the map in milliseconds, 0 if it is missing or only the uptime of the robot (after a restart). */
+    public static long timestamp(Result map) {
+        long ms = longOf(map.json.get("timestamp_ms"), 0);
+        return ms >= MIN_TIMESTAMP_MS ? ms : 0;
     }
 
     private static byte[] decrypt(byte[] data, String key, String iv) throws MovaCloudException {

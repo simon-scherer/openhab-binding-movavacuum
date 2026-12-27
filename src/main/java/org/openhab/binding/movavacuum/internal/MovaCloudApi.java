@@ -681,6 +681,32 @@ public class MovaCloudApi {
         return true;
     }
 
+    /**
+     * Runs a MIoT action and returns the properties of its answer.
+     *
+     * @param in list of {piid, value} entries (map with "piid" and "value")
+     * @return the "out" list of the answer (entries with "piid" and "value"), or null if there is none or the action
+     *         was rejected
+     */
+    public @Nullable JsonArray callAction(String did, int siid, int aiid, List<Object> in) throws MovaCloudException {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("did", did);
+        params.put("siid", siid);
+        params.put("aiid", aiid);
+        params.put("in", in);
+        JsonElement result = sendCommand(did, "action", params, false);
+        if (result == null || !result.isJsonObject()) {
+            return null;
+        }
+        JsonObject answer = result.getAsJsonObject();
+        JsonElement code = answer.get("code");
+        if (code != null && code.isJsonPrimitive() && !"0".equals(code.getAsString())) {
+            logger.debug("Action {}.{} rejected with code {}", siid, aiid, code);
+            return null;
+        }
+        return answer.get("out") instanceof JsonArray out ? out : null;
+    }
+
     /** Writes a MIoT property (set_properties). Value: Integer, Boolean or String. */
     public boolean setProperty(String did, int siid, int piid, Object value) throws MovaCloudException {
         Map<String, Object> entry = new LinkedHashMap<>();

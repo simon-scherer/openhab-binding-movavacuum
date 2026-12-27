@@ -188,6 +188,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private volatile long nextMapLoad = 0;
     private volatile boolean mapFailureLogged;
     private volatile boolean wasCleaning = false;
+    /** The robot is cleaning or on its way back: the map is requested from the robot itself. */
+    private volatile boolean robotDriving = false;
     private volatile long nextHistoryLoad = 0;
     private volatile @Nullable JsonObject rawCleanset;
     private final AtomicBoolean historyLoading = new AtomicBoolean(false);
@@ -409,7 +411,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
             nextHistoryLoad = Math.min(nextHistoryLoad, System.currentTimeMillis() + HISTORY_AFTER_CLEANING_MS);
         }
         wasCleaning = cleaning;
-        if (cleaning || name.startsWith("returning")) {
+        robotDriving = cleaning || name.startsWith("returning");
+        if (robotDriving) {
             nextMapLoad = Math.min(nextMapLoad, System.currentTimeMillis() + MAP_LIVE_MS);
         }
     }
@@ -988,8 +991,95 @@ public class MovaVacuumHandler extends BaseThingHandler {
         return ok;
     }
 
-    /** Loads the map from the cloud and publishes the room list. Runs in the background. */
+    /**
+     * Loads the map and publishes the room list. Runs in the background. The cloud only keeps the map the robot stored
+     * last, which can be as old as the start of the cleaning. While the robot is driving, the current map is therefore
+     * requested from the robot, as in the reference (Tasshack).
+     */
     private void loadMap(MovaCloudApi api) {
+        if (robotDriving) {
+            loadLiveMap(api, null, 1);
+        } else {
+            loadStoredMap(api);
+        }
+    }
+
+    /**
+     * Requests the current map from the robot. If the robot answers only with its time, it is still creating the map;
+     * the request is then repeated with this time. Without a result the map stored in the cloud is used.
+     */
+    private void loadLiveMap(MovaCloudApi api, @Nullable Long robotTime, int attempt) {
+        try {
+            MovaLiveMap.Answer answer = MovaLiveMap.parse(
+                    api.callAction(did, MovaStation.SIID_MAP, MovaLiveMap.AIID_REQUEST_MAP,
+                            List.of(piidValue(MovaLiveMap.PIID_FRAME_INFO, MovaLiveMap.request(robotTime)))));
+            logger.debug("Mova live map, attempt {}: file {}, data {}, robot time {}", attempt,
+                    answer.objectName() != null, answer.mapData() != null, answer.robotTime());
+            MovaMap.Result live = decodeLiveMap(api, answer);
+            if (live != null) {
+                publishRooms(live);
+                mapFailureLogged = false;
+                mapLoading.set(false);
+                return;
+            }
+            Long time = robotTime != null ? robotTime : answer.robotTime();
+            if (time != null && !answer.hasMap() && attempt < MovaLiveMap.MAX_ATTEMPTS) {
+                schedule(() -> loadLiveMap(api, time, attempt + 1), MovaLiveMap.RETRY_SECONDS);
+                return;
+            }
+        } catch (MovaCloudException e) {
+            logger.debug("Could not request the map from the robot: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            logger.debug("Unexpected error while requesting the map from the robot: {}", e.toString(), e);
+        }
+        loadStoredMap(api);
+    }
+
+    private MovaMap.@Nullable Result decodeLiveMap(MovaCloudApi api, MovaLiveMap.Answer answer)
+            throws MovaCloudException {
+        String text = answer.mapData();
+        String key = null;
+        String objectName = answer.objectName();
+        if (objectName != null) {
+            int comma = objectName.indexOf(',');
+            key = comma >= 0 ? objectName.substring(comma + 1) : null;
+            String url = api.getDownloadUrl(did, comma >= 0 ? objectName.substring(0, comma) : objectName);
+            text = url != null ? api.downloadText(url) : null;
+        }
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        MovaMap.Result live = MovaMap.decode(text, key, mapIv(api));
+        if (live.frameType == MovaMap.FRAME_DIFFERENCE) {
+            logger.debug("Mova live map: only differences (frame {}), not usable", live.frameId);
+            return null;
+        }
+        Long robotTime = answer.robotTime();
+        if (MovaMap.timestamp(live) == 0 && robotTime != null) {
+            live.json.addProperty("timestamp_ms", robotTime);
+        }
+        MovaMap.Result last = lastMap;
+        if (last != null) {
+            live = MovaMap.withRoomsOf(live, last);
+        }
+        if (live.rooms.isEmpty()) {
+            return null;
+        }
+        logger.debug("Mova live map decoded: map {} frame {} image {}x{}, JSON fields {}", live.mapId, live.frameId,
+                live.width, live.height, live.json.keySet());
+        return live;
+    }
+
+    private @Nullable String mapIv(MovaCloudApi api) throws MovaCloudException {
+        if (!mapKeyOverride.isEmpty()) {
+            return mapKeyOverride;
+        }
+        String model = api.getModel(did);
+        return model != null ? MovaMap.ivForModel(model) : null;
+    }
+
+    /** Loads the map the robot stored in the cloud last. */
+    private void loadStoredMap(MovaCloudApi api) {
         try {
             String objectName = api.getObjectName(did);
             if (objectName == null) {
@@ -1014,14 +1104,15 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 mapFailed("Map download returned no data");
                 return;
             }
-            String iv = mapKeyOverride.isEmpty() ? null : mapKeyOverride;
-            if (iv == null) {
-                String model = api.getModel(did);
-                iv = model != null ? MovaMap.ivForModel(model) : null;
-            }
-            MovaMap.Result result = MovaMap.decode(text, key, iv);
+            MovaMap.Result result = MovaMap.decode(text, key, mapIv(api));
             logger.debug("Mova map decoded: map {} image {}x{}, JSON fields {}", result.mapId, result.width,
                     result.height, result.json.keySet());
+            MovaMap.Result last = lastMap;
+            if (robotDriving && last != null && last.mapId == result.mapId
+                    && MovaMap.timestamp(result) < MovaMap.timestamp(last)) {
+                logger.debug("Mova map: the stored map is older than the last live map, ignored");
+                return;
+            }
             publishRooms(result);
             mapFailureLogged = false;
             loadShortcuts(api);
@@ -1206,6 +1297,11 @@ public class MovaVacuumHandler extends BaseThingHandler {
     }
 
     private void publishRooms(MovaMap.Result result) {
+        if (result.rooms.isEmpty()) {
+            logger.warn("The map contains no rooms (neither seg_inf nor saved map rism). JSON fields: {}",
+                    result.json.keySet());
+            return;
+        }
         roomIdsByName.clear();
         roomsById.clear();
         StringBuilder text = new StringBuilder();
@@ -1216,11 +1312,6 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 text.append(", ");
             }
             text.append(room.id).append(": ").append(room.name);
-        }
-        if (result.rooms.isEmpty()) {
-            logger.warn("The map contains no rooms (neither seg_inf nor saved map rism). JSON fields: {}",
-                    result.json.keySet());
-            return;
         }
         if (!result.unmapped.isEmpty()) {
             StringBuilder hidden = new StringBuilder();
