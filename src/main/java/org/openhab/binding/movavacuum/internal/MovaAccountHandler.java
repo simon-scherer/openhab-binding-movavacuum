@@ -57,7 +57,8 @@ public class MovaAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         MovaAccountConfiguration config = getConfigAs(MovaAccountConfiguration.class);
         if (config.username.isBlank() || config.password.isBlank()) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.credentials-missing");
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.credentials-missing");
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);

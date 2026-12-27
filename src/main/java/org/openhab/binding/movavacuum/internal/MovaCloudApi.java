@@ -278,7 +278,8 @@ public class MovaCloudApi {
             Request request = httpClient.newRequest(apiBase() + MovaBindingConstants.LOGIN_PATH).method(HttpMethod.POST)
                     .timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             applyBaseHeaders(request);
-            request.content(new StringContentProvider("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
+            request.content(
+                    new StringContentProvider("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
             Answer answer = send(request);
             int status = answer.status();
             String text = answer.text();
