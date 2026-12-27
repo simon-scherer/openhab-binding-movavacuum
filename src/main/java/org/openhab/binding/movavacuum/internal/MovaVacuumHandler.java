@@ -28,13 +28,12 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -164,7 +163,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
 
     private final Logger logger = LoggerFactory.getLogger(MovaVacuumHandler.class);
 
-    private @Nullable ScheduledFuture<?> pollJob;
+    private final TimeZoneProvider timeZoneProvider;
+    private volatile @Nullable MovaJobs jobs;
     private String did = "";
     private boolean loggedRawResponseOnce = false;
     private boolean loggedConsumablesOnce = false;
@@ -213,9 +213,11 @@ public class MovaVacuumHandler extends BaseThingHandler {
      * Creates the handler of a vacuum thing.
      *
      * @param thing the vacuum thing
+     * @param timeZoneProvider provider of the configured time zone
      */
-    public MovaVacuumHandler(Thing thing) {
+    public MovaVacuumHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
         super(thing);
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     @Override
@@ -230,8 +232,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         mapSize = config.mapSize;
         mapLabels = config.mapLabels;
         if (did.isEmpty()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                    "Device ID (did) missing - see the openHAB log when the account bridge starts");
+            setOffline(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.did-missing");
             return;
         }
         ensureChannels();
@@ -244,7 +245,47 @@ public class MovaVacuumHandler extends BaseThingHandler {
             intervalSeconds = Math.max(10, accountConfig.pollingInterval);
         }
         pollCounter = 0;
-        pollJob = scheduler.scheduleWithFixedDelay(this::poll, 3, intervalSeconds, TimeUnit.SECONDS);
+        // Jobs of the time before may have been cancelled without resetting these
+        commandQueue.clear();
+        commandsRunning.set(false);
+        mapLoading.set(false);
+        historyLoading.set(false);
+        nextMapLoad = 0;
+        nextHistoryLoad = 0;
+        MovaJobs newJobs = new MovaJobs(scheduler);
+        jobs = newJobs;
+        newJobs.repeat(this::poll, 3, intervalSeconds);
+    }
+
+    private void execute(Runnable job) {
+        schedule(job, 0);
+    }
+
+    private void schedule(Runnable job, long delaySeconds) {
+        MovaJobs current = jobs;
+        if (current != null) {
+            current.schedule(job, delaySeconds);
+        }
+    }
+
+    private void setOffline(ThingStatusDetail detail, @Nullable String description) {
+        if (!MovaJobs.isStale()) {
+            updateStatus(detail, description);
+        }
+    }
+
+    @Override
+    protected void updateState(String channelId, State state) {
+        if (!MovaJobs.isStale()) {
+            super.updateState(channelId, state);
+        }
+    }
+
+    @Override
+    protected void updateThing(Thing thing) {
+        if (!MovaJobs.isStale()) {
+            super.updateThing(thing);
+        }
     }
 
     /** Adds the channels new since version 2 to existing things without recreating the thing. */
@@ -297,23 +338,26 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private void poll() {
         Bridge bridge = getBridge();
         if (bridge == null || bridge.getStatus() != ThingStatus.ONLINE) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "Account bridge is not online");
+            setOffline(ThingStatusDetail.BRIDGE_OFFLINE, "@text/offline.bridge-offline");
             return;
         }
         MovaCloudApi api = getCloudApi();
         if (api == null) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "Account bridge is not ready");
+            setOffline(ThingStatusDetail.BRIDGE_OFFLINE, "@text/offline.bridge-offline");
             return;
         }
         try {
             Map<String, JsonElement> values = fetch(api, POLL_PROPERTIES);
             if (values == null) {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "No response from the device (property query)");
+                setOffline(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.no-response");
                 return;
             }
             if (!loggedRawResponseOnce) {
                 logger.debug("Mova get_properties raw values (once, for diagnostics): {}", values);
                 loggedRawResponseOnce = true;
+            }
+            if (MovaJobs.isStale()) {
+                return;
             }
             publishMain(values);
             updateStatus(ThingStatus.ONLINE);
@@ -337,15 +381,15 @@ public class MovaVacuumHandler extends BaseThingHandler {
             }
             if (System.currentTimeMillis() >= nextMapLoad && mapLoading.compareAndSet(false, true)) {
                 nextMapLoad = System.currentTimeMillis() + MAP_INTERVAL_MS;
-                scheduler.execute(() -> loadMap(api));
+                execute(() -> loadMap(api));
             }
             if (System.currentTimeMillis() >= nextHistoryLoad && historyLoading.compareAndSet(false, true)) {
                 nextHistoryLoad = System.currentTimeMillis() + HISTORY_INTERVAL_MS;
-                scheduler.execute(() -> loadHistory(api));
+                execute(() -> loadHistory(api));
             }
             pollCounter++;
         } catch (MovaCloudException e) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            setOffline(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         } catch (RuntimeException e) {
             // must not end the polling job (a failed job does not run again)
             logger.warn("Unexpected error while polling: {}", e.toString(), e);
@@ -571,14 +615,14 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 }
                 return;
             }
-            scheduler.execute(this::poll);
+            execute(this::poll);
             return;
         }
         // Commands go to the cloud via HTTP: queue them and send them as a job so that handleCommand returns
         // quickly. The queue keeps the order, e.g. for consecutive remote control steps.
         commandQueue.add(() -> sendCommand(channelUID, command));
         if (commandsRunning.compareAndSet(false, true)) {
-            scheduler.execute(this::runCommands);
+            execute(this::runCommands);
         }
     }
 
@@ -586,8 +630,12 @@ public class MovaVacuumHandler extends BaseThingHandler {
     private void runCommands() {
         do {
             Runnable next;
-            while ((next = commandQueue.poll()) != null) {
+            while (!MovaJobs.isStale() && (next = commandQueue.poll()) != null) {
                 next.run();
+            }
+            if (MovaJobs.isStale()) {
+                // The queue already belongs to the next initialization
+                return;
             }
             commandsRunning.set(false);
         } while (!commandQueue.isEmpty() && commandsRunning.compareAndSet(false, true));
@@ -688,12 +736,15 @@ public class MovaVacuumHandler extends BaseThingHandler {
             }
             if (ok) {
                 settingsDue = true;
-                scheduler.schedule(this::poll, 3, TimeUnit.SECONDS);
+                schedule(this::poll, 3);
             } else {
                 logger.warn("Command '{}' for channel {} was not confirmed by the device/cloud", command,
                         channelUID.getId());
             }
         } catch (MovaCloudException e) {
+            if (MovaJobs.isStale()) {
+                return;
+            }
             logger.warn("Command '{}' for channel {} failed: {}", command, channelUID.getId(), e.getMessage());
         }
     }
@@ -1098,7 +1149,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         }
         StringBuilder sb = new StringBuilder();
         sb.append(java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm").format(java.time.LocalDateTime
-                .ofInstant(java.time.Instant.ofEpochSecond(start), java.time.ZoneId.systemDefault())));
+                .ofInstant(java.time.Instant.ofEpochSecond(start), timeZoneProvider.getTimeZone())));
         sb.append(" | ").append(minutes).append(" min | ").append(area).append(" m² | ");
         sb.append(switch (logStatus) {
             case 1 -> MovaI18n.t("abgeschlossen", "completed");
@@ -1132,15 +1183,18 @@ public class MovaVacuumHandler extends BaseThingHandler {
 
     private static @Nullable String suctionName(int code) {
         return switch (code) {
-            case 0 -> "leise";
+            case 0 -> MovaI18n.t("leise", "quiet");
             case 1 -> "standard";
-            case 2 -> "stark";
+            case 2 -> MovaI18n.t("stark", "strong");
             case 3 -> "turbo";
             default -> null;
         };
     }
 
     private void mapFailed(@Nullable String reason) {
+        if (MovaJobs.isStale()) {
+            return;
+        }
         // Warn once; repeated failures (every 5 minutes) only at debug level until the map loads again
         if (mapFailureLogged) {
             logger.debug("Could not load the map: {} (next attempt in 5 minutes)", reason);
@@ -1270,7 +1324,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             Long last = r.lastCleaned;
             if (last != null && last > 0) {
                 sb.append(MovaI18n.t(" | zuletzt ", " | last ")).append(fmt.format(java.time.LocalDateTime
-                        .ofInstant(java.time.Instant.ofEpochSecond(last), java.time.ZoneId.systemDefault())));
+                        .ofInstant(java.time.Instant.ofEpochSecond(last), timeZoneProvider.getTimeZone())));
             }
         }
         return sb.toString();
@@ -1278,7 +1332,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
 
     private void triggerMapLoad(MovaCloudApi api) {
         if (mapLoading.compareAndSet(false, true)) {
-            scheduler.execute(() -> loadMap(api));
+            execute(() -> loadMap(api));
         }
     }
 
@@ -1564,7 +1618,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
                 long ms = ts.getAsLong();
                 sb.append(MovaI18n.t(" | Stand ", " | as of "))
                         .append(java.time.format.DateTimeFormatter.ofPattern("dd.MM. HH:mm:ss")
-                                .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())));
+                                .format(java.time.Instant.ofEpochMilli(ms).atZone(timeZoneProvider.getTimeZone())));
             } catch (RuntimeException e) {
                 // timestamp not readable: leave it out
             }
@@ -1824,7 +1878,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         logger.debug("Edit shortcut: {}", json);
         boolean ok = api.sendAction(did, MovaBindingConstants.SIID_VACUUM, MovaBindingConstants.AIID_SHORTCUTS, in);
         if (ok && reload) {
-            scheduler.schedule(() -> loadShortcuts(api), 3, TimeUnit.SECONDS);
+            schedule(() -> loadShortcuts(api), 3);
         }
         return ok;
     }
@@ -2103,7 +2157,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             ok = sendMapData(api, "customeClean", list);
         }
         if (ok) {
-            scheduler.schedule(() -> triggerMapLoad(api), 8, TimeUnit.SECONDS);
+            schedule(() -> triggerMapLoad(api), 8);
         }
         return ok;
     }
@@ -2315,7 +2369,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             data.put("RoomMopType", types);
             ok &= sendMapDataMap(api, data);
         }
-        scheduler.schedule(() -> triggerMapLoad(api), 8, TimeUnit.SECONDS);
+        schedule(() -> triggerMapLoad(api), 8);
         return ok;
     }
 
@@ -2489,7 +2543,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("obstacleignore", payload);
         boolean ok = sendMapDataMap(api, data);
-        scheduler.schedule(() -> triggerMapLoad(api), 8, TimeUnit.SECONDS);
+        schedule(() -> triggerMapLoad(api), 8);
         return ok;
     }
 
@@ -2515,7 +2569,7 @@ public class MovaVacuumHandler extends BaseThingHandler {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("nrism", maps);
             boolean ok = sendMapDataMap(api, data);
-            scheduler.schedule(() -> triggerMapLoad(api), 8, TimeUnit.SECONDS);
+            schedule(() -> triggerMapLoad(api), 8);
             return ok;
         }
         if ("backup".equals(lower)) {
@@ -2555,11 +2609,12 @@ public class MovaVacuumHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
-        ScheduledFuture<?> job = pollJob;
-        if (job != null) {
-            job.cancel(true);
-            pollJob = null;
+        MovaJobs current = jobs;
+        if (current != null) {
+            current.close();
+            jobs = null;
         }
+        commandQueue.clear();
         super.dispose();
     }
 }

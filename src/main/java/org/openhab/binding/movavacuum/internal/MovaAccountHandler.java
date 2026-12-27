@@ -13,8 +13,6 @@
 package org.openhab.binding.movavacuum.internal;
 
 import java.util.List;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -41,8 +39,8 @@ public class MovaAccountHandler extends BaseBridgeHandler {
     private final Logger logger = LoggerFactory.getLogger(MovaAccountHandler.class);
     private final HttpClient httpClient;
 
-    private @Nullable MovaCloudApi cloudApi;
-    private @Nullable ScheduledFuture<?> loginJob;
+    private volatile @Nullable MovaCloudApi cloudApi;
+    private volatile @Nullable MovaJobs jobs;
 
     /**
      * Creates the handler.
@@ -59,35 +57,43 @@ public class MovaAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         MovaAccountConfiguration config = getConfigAs(MovaAccountConfiguration.class);
         if (config.username.isBlank() || config.password.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Username and password must be set");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.credentials-missing");
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
-        cloudApi = new MovaCloudApi(httpClient, config.username, config.password, config.accountType, config.country);
+        MovaCloudApi api = new MovaCloudApi(httpClient, config.username, config.password, config.accountType,
+                config.country);
+        cloudApi = api;
+        MovaJobs newJobs = new MovaJobs(scheduler);
+        jobs = newJobs;
         // While the bridge is not ONLINE, the login is retried every 2 minutes.
-        loginJob = scheduler.scheduleWithFixedDelay(this::doLogin, 0, 120, TimeUnit.SECONDS);
+        newJobs.repeat(() -> checkLogin(api), 0, 120);
     }
 
-    private void doLogin() {
-        MovaCloudApi api = cloudApi;
-        if (api == null || getThing().getStatus() == ThingStatus.ONLINE) {
+    private void checkLogin(MovaCloudApi api) {
+        // The vacuums renew the login themselves; if that was rejected, the bridge must not stay ONLINE
+        if (getThing().getStatus() == ThingStatus.ONLINE && api.getLastLoginError() == null) {
             return;
         }
         try {
-            if (!api.login()) {
+            boolean loggedIn = api.login();
+            if (MovaJobs.isStale()) {
+                return;
+            }
+            if (!loggedIn) {
                 String reason = api.getLastLoginError();
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                        "Login rejected - check credentials, account type and region"
-                                + (reason != null ? " (" + reason + ")" : ""));
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.login-rejected [\""
+                        + (reason != null ? reason.replace('"', '\'') : "") + "\"]");
                 return;
             }
             updateStatus(ThingStatus.ONLINE);
-            logger.info("Logged in to the Mova/DreameHome cloud.");
+            logger.debug("Logged in to the Mova/DreameHome cloud");
             logDevices(api);
         } catch (MovaCloudException e) {
-            // The thing status shows the problem; the login is retried every 2 minutes
             logger.debug("Mova cloud login failed: {}", e.getMessage());
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            if (!MovaJobs.isStale()) {
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            }
         }
     }
 
@@ -98,10 +104,11 @@ public class MovaAccountHandler extends BaseBridgeHandler {
                 logger.warn("The device list of the account is empty - check account type/region.");
             }
             for (DeviceRecord d : devices) {
+                // There is no discovery yet: users need the did for the configuration of the vacuum thing
                 logger.info("Mova/Dreame device found: did={} model={} name={}", d.did, d.model, d.getDisplayName());
             }
         } catch (MovaCloudException e) {
-            logger.warn("Could not load the device list: {}", e.getMessage());
+            logger.debug("Could not load the device list: {}", e.getMessage());
         }
     }
 
@@ -117,10 +124,10 @@ public class MovaAccountHandler extends BaseBridgeHandler {
 
     @Override
     public void dispose() {
-        ScheduledFuture<?> job = loginJob;
-        if (job != null) {
-            job.cancel(true);
-            loginJob = null;
+        MovaJobs current = jobs;
+        if (current != null) {
+            current.close();
+            jobs = null;
         }
         cloudApi = null;
         super.dispose();

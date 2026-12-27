@@ -124,10 +124,7 @@ jobs:
           name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
           draft: ${{ inputs.draft || false }}
-          prerelease: ${{ startsWith(env.BINDING_VERSION, '0.') }}
+          # Releases of the branch for an older openHAB version must not become the latest release
+          make_latest: ${{ github.ref_name == 'main' && 'true' || 'false' }}
           files: out/*.jar
-          generate_release_notes: true
-          body: |
-            Mova/Dreame robot vacuum binding for openHAB. Version ${{ env.BINDING_VERSION }}, built for openHAB ${{ env.OPENHAB_VERSION }} (works with openHAB 5.3.x; use version 0.9.x for openHAB 5.2.x).
-            Tested with a Mova V50 Ultra (mova.vacuum.r2582a). Uses the unofficial Mova/DreameHome cloud API.
-            Installation: remove an older version of the binding from the `addons` folder of openHAB and copy this JAR into it. See README.md for configuration.
+          body_path: binding/.github/release-notes.md
