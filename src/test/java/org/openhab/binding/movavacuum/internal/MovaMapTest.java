@@ -155,9 +155,8 @@ public class MovaMapTest {
 
     @Test
     public void liveMapWithoutRoomsUsesRoomsOfEarlierMap() throws Exception {
-        MovaMap.Result base = MovaMap.decode(encode(rawMap(
-                roomsJson().replace("\"delsr\"", "\"combinecleanedarea\":[[1]],\"timestamp_ms\":1700000000000,\"delsr\""),
-                true)), null, null);
+        MovaMap.Result base = MovaMap.decode(encode(rawMap(roomsJson().replace("\"delsr\"",
+                "\"combinecleanedarea\":[[1]],\"timestamp_ms\":1700000000000,\"delsr\""), true)), null, null);
         String json = "{\"robot\":[300,400],\"timestamp_ms\":1700000060000,\"combinenotcleanedarea\":[[2]]}";
         MovaMap.Result live = MovaMap.decode(encode(rawMap(json, false)), null, null);
         assertTrue(live.rooms.isEmpty());

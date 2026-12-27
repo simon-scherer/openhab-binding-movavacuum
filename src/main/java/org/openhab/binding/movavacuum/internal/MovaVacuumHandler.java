@@ -1010,8 +1010,8 @@ public class MovaVacuumHandler extends BaseThingHandler {
      */
     private void loadLiveMap(MovaCloudApi api, @Nullable Long robotTime, int attempt) {
         try {
-            MovaLiveMap.Answer answer = MovaLiveMap.parse(
-                    api.callAction(did, MovaStation.SIID_MAP, MovaLiveMap.AIID_REQUEST_MAP,
+            MovaLiveMap.Answer answer = MovaLiveMap
+                    .parse(api.callAction(did, MovaStation.SIID_MAP, MovaLiveMap.AIID_REQUEST_MAP,
                             List.of(piidValue(MovaLiveMap.PIID_FRAME_INFO, MovaLiveMap.request(robotTime)))));
             logger.debug("Mova live map, attempt {}: file {}, data {}, robot time {}", attempt,
                     answer.objectName() != null, answer.mapData() != null, answer.robotTime());
