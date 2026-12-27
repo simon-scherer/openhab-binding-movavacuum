@@ -24,7 +24,8 @@ import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * The background jobs of a handler between one initialize() and the following dispose(). Cancelling a job does not stop
- * a cloud call at once, so a job may still run while the handler is already disposed or initialized again. Such a job is
+ * a cloud call at once, so a job may still run while the handler is already disposed or initialized again. Such a job
+ * is
  * stale: it must not start new jobs and its results must not be published.
  *
  * @author Simon Scherer - Initial contribution

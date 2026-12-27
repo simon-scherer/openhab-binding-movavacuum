@@ -179,7 +179,8 @@ public class MovaCloudApi {
     }
 
     /**
-     * Sends a request. Jetty fails with an exception instead of returning the response if a server answers 401 without a
+     * Sends a request. Jetty fails with an exception instead of returning the response if a server answers 401 without
+     * a
      * WWW-Authenticate header; this is mapped back to a normal answer (without body).
      */
     private Answer send(Request request) throws MovaCloudException {

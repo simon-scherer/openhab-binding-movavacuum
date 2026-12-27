@@ -82,8 +82,8 @@ public class MovaAccountHandler extends BaseBridgeHandler {
             }
             if (!loggedIn) {
                 String reason = api.getLastLoginError();
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.login-rejected [\""
-                        + (reason != null ? reason.replace('"', '\'') : "") + "\"]");
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
+                        "@text/offline.login-rejected [\"" + (reason != null ? reason.replace('"', '\'') : "") + "\"]");
                 return;
             }
             updateStatus(ThingStatus.ONLINE);
