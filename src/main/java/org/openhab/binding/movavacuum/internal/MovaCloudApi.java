@@ -21,11 +21,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.api.ContentResponse;
 import org.eclipse.jetty.client.api.Request;
 import org.eclipse.jetty.client.util.StringContentProvider;
@@ -167,29 +170,60 @@ public class MovaCloudApi {
         return sb.toString();
     }
 
+    private static void setHeader(Request request, String name, String value) {
+        request.header(name, null).header(name, value);
+    }
+
+    /** Status and body of an HTTP response. */
+    private record Answer(int status, String text) {
+    }
+
+    /**
+     * Sends a request. Jetty fails with an exception instead of returning the response if a server answers 401 without
+     * a
+     * WWW-Authenticate header; this is mapped back to a normal answer (without body).
+     */
+    private Answer send(Request request) throws MovaCloudException {
+        try {
+            ContentResponse response = request.send();
+            return new Answer(response.getStatus(), response.getContentAsString());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MovaCloudException("Cloud call interrupted", e);
+        } catch (TimeoutException e) {
+            throw new MovaCloudException("Cloud call timed out", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof HttpResponseException responseException) {
+                return new Answer(responseException.getResponse().getStatus(), "");
+            }
+            throw new MovaCloudException("Cloud call failed: " + (cause != null ? cause : e), e);
+        }
+    }
+
     private void applyBaseHeaders(Request request) {
         // Dreame accounts in Korea send neither dreame-meta nor dreame-rlc (as in the reference v2.0.1)
         boolean kr = "kr".equals(country) && MovaBindingConstants.ACCOUNT_DREAME.equals(accountType);
-        request.header("user-agent", userAgent);
+        setHeader(request, "user-agent", userAgent);
         if (!kr) {
-            request.header("dreame-meta", MovaSigner.metaHeader(versionId, withMetaHashes, username, visitorHash));
+            setHeader(request, "dreame-meta", MovaSigner.metaHeader(versionId, withMetaHashes, username, visitorHash));
         }
-        request.header("accept-encoding", "gzip");
+        setHeader(request, "accept-encoding", "gzip");
         String r = region;
         String l = lang;
         String c = countryCode;
         if (!kr && r != null && l != null && c != null) {
             try {
-                request.header("dreame-rlc", MovaSigner.rlcHeader(r, l, c, clientSecret));
+                setHeader(request, "dreame-rlc", MovaSigner.rlcHeader(r, l, c, clientSecret));
             } catch (GeneralSecurityException e) {
                 logger.debug("Could not create the dreame-rlc header: {}", e.getMessage());
             }
         }
         String t = tenantId;
-        request.header("tenant-id", t != null ? t : defaultTenantId);
-        request.header("authorization", "Basic " + basicAuth);
+        setHeader(request, "tenant-id", t != null ? t : defaultTenantId);
+        setHeader(request, "authorization", "Basic " + basicAuth);
         if (MovaBindingConstants.ACCOUNT_MOVA.equals(accountType)) {
-            request.header("dreame-psd", "new");
+            setHeader(request, "dreame-psd", "new");
         }
     }
 
@@ -244,11 +278,10 @@ public class MovaCloudApi {
             Request request = httpClient.newRequest(apiBase() + MovaBindingConstants.LOGIN_PATH).method(HttpMethod.POST)
                     .timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             applyBaseHeaders(request);
-            request.content(
-                    new StringContentProvider("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
-            ContentResponse response = request.send();
-            int status = response.getStatus();
-            String text = response.getContentAsString();
+            request.content(new StringContentProvider("application/x-www-form-urlencoded", body, StandardCharsets.UTF_8));
+            Answer answer = send(request);
+            int status = answer.status();
+            String text = answer.text();
 
             if (status == 200) {
                 JsonObject json = gson.fromJson(text, JsonObject.class);
@@ -268,7 +301,7 @@ public class MovaCloudApi {
                             countryCode);
                     return true;
                 }
-                logger.debug("Login response without access_token: {}", text);
+                logger.debug("Login response without access_token");
                 lastLoginError = "no access token received";
                 return false;
             }
@@ -282,11 +315,9 @@ public class MovaCloudApi {
                 lastLoginError = "HTTP " + status + loginMessage(text);
                 return false;
             }
-            throw new MovaCloudException("Login failed: HTTP " + status + " - " + text, null);
-        } catch (MovaCloudException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new MovaCloudException("Login failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+            throw new MovaCloudException("Login failed: HTTP " + status, null);
+        } catch (RuntimeException e) {
+            throw new MovaCloudException("Login failed: unexpected answer of the cloud", e);
         }
     }
 
@@ -324,18 +355,18 @@ public class MovaCloudApi {
             applyBaseHeaders(request);
             String t = accessToken;
             if (t != null) {
-                request.header("dreame-auth", t);
+                setHeader(request, "dreame-auth", t);
             }
             if (params != null) {
                 String body = MovaSigner.toJson(MovaSigner.signed(params, System.currentTimeMillis(), clientSecret),
                         false);
                 request.content(new StringContentProvider("application/json", body, StandardCharsets.UTF_8));
             } else {
-                request.header("content-type", "application/json");
+                setHeader(request, "content-type", "application/json");
             }
-            ContentResponse response = request.send();
-            int status = response.getStatus();
-            String text = response.getContentAsString();
+            Answer answer = send(request);
+            int status = answer.status();
+            String text = answer.text();
             if (status == 200) {
                 try {
                     return gson.fromJson(text, JsonObject.class);
@@ -363,11 +394,8 @@ public class MovaCloudApi {
             }
             logger.debug("Cloud call {} failed: HTTP {} - {}", path, status, text);
             return null;
-        } catch (MovaCloudException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new MovaCloudException("Cloud call failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(),
-                    e);
+        } catch (RuntimeException e) {
+            throw new MovaCloudException("Cloud call failed: " + e, e);
         }
     }
 
@@ -377,7 +405,7 @@ public class MovaCloudApi {
         List<DeviceRecord> result = new ArrayList<>();
         if (resp == null || !resp.has("code") || resp.get("code").getAsInt() != 0 || !resp.has("data")
                 || !resp.get("data").isJsonObject()) {
-            logger.warn("Could not load the device list: {}", resp);
+            logger.debug("Could not load the device list, code {}", resp == null ? null : resp.get("code"));
             return result;
         }
         JsonObject data = resp.getAsJsonObject("data");
@@ -535,16 +563,16 @@ public class MovaCloudApi {
     public @Nullable String downloadText(String url) throws MovaCloudException {
         try {
             Request request = httpClient.newRequest(url).timeout(15, TimeUnit.SECONDS);
-            request.header("user-agent", "okhttp/4.12.0");
-            request.header("accept-encoding", "gzip");
-            ContentResponse response = request.send();
-            if (response.getStatus() == 200) {
-                return response.getContentAsString();
+            setHeader(request, "user-agent", "okhttp/4.12.0");
+            setHeader(request, "accept-encoding", "gzip");
+            Answer answer = send(request);
+            if (answer.status() == 200) {
+                return answer.text();
             }
-            logger.debug("Download failed: HTTP {}", response.getStatus());
+            logger.debug("Download failed: HTTP {}", answer.status());
             return null;
-        } catch (Exception e) {
-            throw new MovaCloudException("Download failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        } catch (RuntimeException e) {
+            throw new MovaCloudException("Download failed: " + e, e);
         }
     }
 

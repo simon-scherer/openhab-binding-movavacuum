@@ -56,11 +56,11 @@ Reihenfolge und letzter Reinigung, sortiert nach der Reinigungsreihenfolge der A
 
 `org.openhab.binding.movavacuum-<version>.jar` unter
 [Releases](https://github.com/simon-scherer/openhab-binding-movavacuum/releases) herunterladen und in den Ordner
-`addons` von openHAB kopieren (gebaut für openHAB 5.2.5, läuft mit 5.2.x).
+`addons` von openHAB kopieren (gebaut für openHAB 5.2.5, läuft mit 5.2.x; für openHAB 5.3 Version 1.x verwenden).
 
 ## Versionierung
 
-Das Binding hat eine eigene Versionsnummer (z. B. 0.9.1), unabhängig von der openHAB-Version: die dritte Stelle für
+Das Binding hat eine eigene Versionsnummer (z. B. 1.0.0), unabhängig von der openHAB-Version: die dritte Stelle für
 Fehlerbehebungen, die zweite für neue Funktionen. Bei jedem Release steht dabei, für welche openHAB-Version es
 gebaut wurde. Beim Aktualisieren zuerst die alte `org.openhab.binding.movavacuum-*.jar` aus dem Ordner `addons` löschen, sonst lädt openHAB
 unter Umständen beide Versionen.

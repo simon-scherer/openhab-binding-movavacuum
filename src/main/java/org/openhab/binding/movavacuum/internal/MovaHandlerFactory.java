@@ -18,6 +18,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
@@ -42,16 +43,19 @@ public class MovaHandlerFactory extends BaseThingHandlerFactory {
             MovaBindingConstants.THING_TYPE_VACUUM);
 
     private final HttpClient httpClient;
+    private final TimeZoneProvider timeZoneProvider;
 
-    @Activate
     /**
-     * Creates the factory with the shared HTTP client and the locale of openHAB.
+     * Creates the factory with the shared HTTP client and the regional settings of openHAB.
      *
      * @param httpClientFactory factory of the shared HTTP client
      * @param localeProvider provider of the configured language
+     * @param timeZoneProvider provider of the configured time zone
      */
-    public MovaHandlerFactory(@Reference HttpClientFactory httpClientFactory,
-            @Reference LocaleProvider localeProvider) {
+    @Activate
+    public MovaHandlerFactory(@Reference HttpClientFactory httpClientFactory, @Reference LocaleProvider localeProvider,
+            @Reference TimeZoneProvider timeZoneProvider) {
+        this.timeZoneProvider = timeZoneProvider;
         this.httpClient = httpClientFactory.getCommonHttpClient();
         MovaI18n.setLocaleProvider(localeProvider);
     }
@@ -69,7 +73,7 @@ public class MovaHandlerFactory extends BaseThingHandlerFactory {
             return new MovaAccountHandler(bridge, httpClient);
         }
         if (MovaBindingConstants.THING_TYPE_VACUUM.equals(thingTypeUID)) {
-            return new MovaVacuumHandler(thing);
+            return new MovaVacuumHandler(thing, timeZoneProvider);
         }
         return null;
     }

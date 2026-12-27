@@ -1,21 +1,26 @@
 name: Build
 
 # Builds the binding with Maven inside an openhab-addons checkout of OPENHAB_VERSION.
-# The binding has its own version (<binding.version> in pom.xml, e.g. 0.9.1), independent of the openHAB version.
+# The binding has its own version (<binding.version> in pom.xml, e.g. 1.0.0), independent of the openHAB version.
 # A release is created for a pushed tag v<version> or a manual run with that tag; the tag must match pom.xml.
 # Tags/versions starting with 0. become pre-releases.
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, openhab-5.2 ]
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
     inputs:
       release:
-        description: "Create a release with this tag, e.g. v0.9.1 (must match the version in pom.xml); empty = build only"
+        description: "Create a release with this tag, e.g. v1.0.0 (must match the version in pom.xml); empty = build only"
         required: false
         default: ""
+      draft:
+        description: "Create the release as a draft (not public, publish it on GitHub after testing)"
+        type: boolean
+        required: false
+        default: false
       format:
         description: "Format the code with Spotless (mvn spotless:apply) and commit the result"
         type: boolean
@@ -118,10 +123,8 @@ jobs:
           tag_name: ${{ inputs.release || github.ref_name }}
           name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ startsWith(env.BINDING_VERSION, '0.') }}
+          draft: ${{ inputs.draft || false }}
+          # Releases of the branch for an older openHAB version must not become the latest release
+          make_latest: ${{ github.ref_name == 'main' && 'true' || 'false' }}
           files: out/*.jar
-          generate_release_notes: true
-          body: |
-            Mova/Dreame robot vacuum binding for openHAB. Version ${{ env.BINDING_VERSION }}, built for openHAB ${{ env.OPENHAB_VERSION }} (works with openHAB 5.2.x).
-            Tested with a Mova V50 Ultra (mova.vacuum.r2582a). Uses the unofficial Mova/DreameHome cloud API.
-            Installation: remove an older version of the binding from the `addons` folder of openHAB and copy this JAR into it. See README.md for configuration.
+          body_path: binding/.github/release-notes.md

@@ -42,7 +42,7 @@
 					<option value="by">by</option>
 				</options>
 			</parameter>
-			<parameter name="pollingInterval" type="integer" required="false" unit="s">
+			<parameter name="pollingInterval" type="integer" required="false" unit="s" min="10">
 				<label>Polling Interval</label>
 				<description>How often (in seconds) the state of the vacuum is polled.</description>
 				<default>20</default>
@@ -56,6 +56,7 @@
 		</supported-bridge-type-refs>
 		<label>Mova/Dreame Robot Vacuum</label>
 		<description>A single Mova/Dreame robot vacuum (e.g. Mova V50 Ultra), connected via the account bridge.</description>
+		<semantic-equipment-tag>CleaningRobot</semantic-equipment-tag>
 		<channels>
 			<channel id="state" typeId="state-channel"/>
 			<channel id="status" typeId="status-channel"/>
@@ -70,7 +71,7 @@
 				<description>The device ID (did) of the vacuum. It is written to the openHAB log as soon as the account bridge is
 					online (line "Mova/Dreame device found").</description>
 			</parameter>
-			<parameter name="settingsInterval" type="integer" required="false" unit="s">
+			<parameter name="settingsInterval" type="integer" required="false" unit="s" min="10">
 				<label>Settings Polling Interval</label>
 				<description>How often (in seconds, at least 10) the settings are polled so that changes made in the app show up in
 					openHAB quickly.</description>
