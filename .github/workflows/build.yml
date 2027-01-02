@@ -1,130 +1,34 @@
 name: Build
-
-# Builds the binding with Maven inside an openhab-addons checkout of OPENHAB_VERSION.
-# The binding has its own version (<binding.version> in pom.xml, e.g. 1.0.0), independent of the openHAB version.
-# A release is created for a pushed tag v<version> or a manual run with that tag; the tag must match pom.xml.
-# Tags/versions starting with 0. become pre-releases.
-
 on:
-  push:
-    branches: [ main, openhab-5.2 ]
-    tags: [ 'v*' ]
-  pull_request:
   workflow_dispatch:
     inputs:
-      release:
-        description: "Create a release with this tag, e.g. v1.0.0 (must match the version in pom.xml); empty = build only"
-        required: false
-        default: ""
-      draft:
-        description: "Create the release as a draft (not public, publish it on GitHub after testing)"
-        type: boolean
-        required: false
-        default: false
-      format:
-        description: "Format the code with Spotless (mvn spotless:apply) and commit the result"
-        type: boolean
-        required: false
-        default: false
-
+      release: { required: false, default: "" }
+      format: { type: boolean, required: false, default: false }
 permissions:
-  contents: write
-
-env:
-  OPENHAB_VERSION: "5.3.0"
-  BUNDLE: org.openhab.binding.movavacuum
-
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout binding
-        uses: actions/checkout@v4
-        with:
-          path: binding
-
-      - name: Read binding version
+      - uses: actions/checkout@v4
+        with: { path: binding }
+      - uses: actions/checkout@v4
+        with: { repository: openhab/openhab-addons, ref: main, path: oha, fetch-depth: 1 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - name: Tests without the fix (must fail)
+        working-directory: oha
         run: |
-          VERSION=$(sed -n 's:.*<binding.version>\(.*\)</binding.version>.*:\1:p' binding/pom.xml | head -1)
-          test -n "$VERSION" || { echo "::error::No <binding.version> in pom.xml"; exit 1; }
-          echo "BINDING_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Binding version $VERSION, openHAB $OPENHAB_VERSION"
-
-      - name: Checkout openHAB add-ons ${{ env.OPENHAB_VERSION }}
-        uses: actions/checkout@v4
-        with:
-          repository: openhab/openhab-addons
-          ref: ${{ env.OPENHAB_VERSION }}
-          path: openhab-addons
-          fetch-depth: 1
-
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-
-      - name: Add binding to the add-ons reactor
+          git apply ../binding/main.diff && git apply ../binding/test.diff
+          # only the new exception type stays, so that the tests compile
+          git checkout bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameHttpTransport.java bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationService.java
+          if mvn -B test -pl :org.openhab.binding.dreame -am -Dspotless.check.skip=true > ../before.log 2>&1; then echo "UNEXPECTED: green"; exit 1; fi
+          echo BEFORE; grep -E "Tests run|ERROR.*Dreame|COMPILATION" ../before.log | head -30
+          git checkout -q .
+      - name: Apply fix, format, build
+        working-directory: oha
         run: |
-          cp -r binding openhab-addons/bundles/$BUNDLE
-          rm -rf openhab-addons/bundles/$BUNDLE/.git openhab-addons/bundles/$BUNDLE/.github
-          sed -i "0,/<version>[^<]*<\/version>/s//<version>${OPENHAB_VERSION}<\/version>/" openhab-addons/bundles/$BUNDLE/pom.xml
-          sed -i "0,/<modules>/s||<modules>\n    <module>$BUNDLE</module>|" openhab-addons/bundles/pom.xml
-
-      - name: Format with Spotless and commit
-        if: inputs.format
-        run: |
-          (cd openhab-addons && mvn -B spotless:apply -pl :$BUNDLE)
-          rsync -a --delete openhab-addons/bundles/$BUNDLE/src/ binding/src/
-          cd binding
-          if git diff --quiet; then echo "Already formatted"; exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Format code with Spotless"
-          git push
-
-      - name: Check formatting of the binding (Spotless)
-        working-directory: openhab-addons
-        run: mvn -B spotless:check -pl :$BUNDLE
-
-      - name: Build and test
-        working-directory: openhab-addons
-        # the reactor POMs are modified above, so Spotless only checks the binding (previous step)
-        run: mvn -B clean install -pl :$BUNDLE -am -Dspotless.check.skip=true
-
-      - name: Name the JAR after the binding version
-        run: |
-          jar=$(ls openhab-addons/bundles/$BUNDLE/target/$BUNDLE-*.jar | grep -v -e sources -e javadoc | head -1)
-          bv=$(unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | sed -n 's/^Bundle-Version: //p')
-          echo "Bundle-Version in $jar: $bv"
-          test "$bv" = "$BINDING_VERSION" || { echo "::error::Bundle-Version $bv does not match binding version $BINDING_VERSION"; exit 1; }
-          mkdir -p out && cp "$jar" out/$BUNDLE-$BINDING_VERSION.jar
-
-      - name: Upload JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: org.openhab.binding.movavacuum-${{ env.BINDING_VERSION }}
-          path: out/*.jar
-
-      - name: Check release tag
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
-        run: |
-          TAG="${{ inputs.release || github.ref_name }}"
-          if [ "$TAG" != "v$BINDING_VERSION" ]; then
-            echo "::error::Tag $TAG does not match the <binding.version> in pom.xml (v$BINDING_VERSION)"
-            exit 1
-          fi
-
-      - name: Create release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.release || github.ref_name }}
-          name: ${{ inputs.release || github.ref_name }}
-          target_commitish: ${{ github.sha }}
-          draft: ${{ inputs.draft || false }}
-          # Releases of the branch for an older openHAB version must not become the latest release
-          make_latest: ${{ github.ref_name == 'main' && 'true' || 'false' }}
-          files: out/*.jar
-          body_path: binding/.github/release-notes.md
+          git apply ../binding/main.diff && git apply ../binding/test.diff
+          mvn -B -q spotless:apply -pl :org.openhab.binding.dreame
+          echo "PATCHBEGIN"; git diff | base64 -w0; echo; echo "PATCHEND"
+          mvn -B clean install -pl :org.openhab.binding.dreame -am

@@ -1,0 +1,151 @@
+diff --git a/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameApiClientTest.java b/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameApiClientTest.java
+index 3e099ebc..ad9e5470 100644
+--- a/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameApiClientTest.java
++++ b/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameApiClientTest.java
+@@ -29,13 +29,16 @@ import java.time.Instant;
+ import java.time.ZoneOffset;
+ import java.util.List;
+ import java.util.Objects;
++import java.util.concurrent.ExecutionException;
+ import java.util.function.Consumer;
+ 
+ import org.eclipse.jdt.annotation.NonNullByDefault;
+ import org.eclipse.jetty.client.ContentResponse;
+ import org.eclipse.jetty.client.HttpClient;
++import org.eclipse.jetty.client.HttpResponseException;
+ import org.eclipse.jetty.client.Request;
+ import org.eclipse.jetty.http.HttpFields;
++import org.eclipse.jetty.io.Content;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.ArgumentCaptor;
+ import org.openhab.binding.dreame.internal.model.DreameDevice;
+@@ -85,6 +88,53 @@ class DreameApiClientTest {
+         }));
+     }
+ 
++    @Test
++    void passwordLoginFollowsRefreshRejectedWithoutAuthenticateHeader() throws Exception {
++        HttpClient httpClient = Objects.requireNonNull(mock(HttpClient.class));
++        Request request = Objects.requireNonNull(mock(Request.class, RETURNS_SELF));
++        ContentResponse firstLogin = response("""
++                {"access_token":"old-token","refresh_token":"refresh-old","expires_in":1,"region":"eu"}
++                """);
++        ExecutionException refreshRejected = unauthorizedWithoutAuthenticateHeader("");
++        ContentResponse secondLogin = response("""
++                {"access_token":"new-token","refresh_token":"refresh-new","expires_in":7200,"region":"eu"}
++                """);
++        ContentResponse devices = response("""
++                {"code":0,"success":true,"data":{"page":{"records":[]}}}
++                """);
++        when(httpClient.newRequest(anyString())).thenReturn(request);
++        when(request.send()).thenReturn(firstLogin).thenThrow(refreshRejected).thenReturn(secondLogin, devices);
++        DreameApiClient client = new DreameApiClient(httpClient,
++                Clock.fixed(Instant.parse("2026-08-07T18:00:00Z"), ZoneOffset.UTC));
++
++        client.login("user@example.com", "secret", "de");
++        assertEquals(List.of(), client.getDevices());
++
++        ArgumentCaptor<Request.Content> bodies = ArgumentCaptor.captor();
++        verify(request, times(3)).body(bodies.capture());
++        List<Request.Content> sent = bodies.getAllValues();
++        String passwordLogin = Content.Source.asString(sent.get(0));
++        assertTrue(passwordLogin.contains("grant_type=password"));
++        assertTrue(Content.Source.asString(sent.get(1)).contains("grant_type=refresh_token"));
++        assertEquals(passwordLogin, Content.Source.asString(sent.get(2)));
++        verify(request, times(4)).send();
++    }
++
++    @Test
++    void recognizesRejectedCredentialsWithoutAuthenticateHeader() throws Exception {
++        HttpClient httpClient = Objects.requireNonNull(mock(HttpClient.class));
++        Request request = Objects.requireNonNull(mock(Request.class, RETURNS_SELF));
++        ExecutionException rejected = unauthorizedWithoutAuthenticateHeader("""
++                {"error":"limit_attempts_unauthorized","error_description":"user password not match","remains":"1"}
++                """);
++        when(httpClient.newRequest(anyString())).thenReturn(request);
++        when(request.send()).thenThrow(rejected);
++        DreameApiClient client = new DreameApiClient(httpClient, Clock.systemUTC());
++
++        assertThrows(DreameCloudException.CredentialsRejected.class,
++                () -> client.login("user@example.com", "wrong", "de"));
++    }
++
+     @Test
+     void distinguishesRejectedCredentialsFromOtherLoginFailures() throws Exception {
+         HttpClient httpClient = Objects.requireNonNull(mock(HttpClient.class));
+@@ -118,6 +168,13 @@ class DreameApiClientTest {
+         }
+     }
+ 
++    private static ExecutionException unauthorizedWithoutAuthenticateHeader(String body) {
++        ContentResponse response = response(body);
++        when(response.getStatus()).thenReturn(401);
++        return new ExecutionException(new HttpResponseException(
++                "HTTP protocol violation: Authentication challenge without WWW-Authenticate header", response));
++    }
++
+     private static ContentResponse response(String json) {
+         ContentResponse response = Objects.requireNonNull(mock(ContentResponse.class));
+         when(response.getStatus()).thenReturn(200);
+diff --git a/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationServiceTest.java b/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationServiceTest.java
+index dec5b937..5fe73aa2 100644
+--- a/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationServiceTest.java
++++ b/bundles/org.openhab.binding.dreame/src/test/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationServiceTest.java
+@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
+ import java.time.Clock;
+ import java.time.Instant;
+ import java.time.ZoneOffset;
++import java.util.ArrayList;
++import java.util.List;
+ 
+ import org.eclipse.jdt.annotation.NonNullByDefault;
+ import org.junit.jupiter.api.Test;
+@@ -68,6 +70,48 @@ class DreameAuthenticationServiceTest {
+         assertEquals("new", authentication.accessToken());
+     }
+ 
++    @Test
++    void failedRefreshWithoutRejectionDoesNotUsePassword() throws DreameCloudException {
++        DreameAuthenticationService authentication = loginWithExpiredToken();
++        List<String> requests = new ArrayList<>();
++
++        assertThrows(DreameCloudException.class, () -> authentication.ensureAuthenticated(body -> {
++            requests.add(body);
++            throw new DreameCloudException("Dreamehome request failed");
++        }));
++
++        assertEquals(1, requests.size());
++        assertTrue(requests.getFirst().contains("grant_type=refresh_token"));
++    }
++
++    @Test
++    void rejectedPasswordIsNotRepeatedAfterRejectedRefresh() throws DreameCloudException {
++        DreameAuthenticationService authentication = loginWithExpiredToken();
++        List<String> requests = new ArrayList<>();
++        DreameAuthenticationService.TokenRequester requester = body -> {
++            requests.add(body);
++            if (body.contains("grant_type=refresh_token")) {
++                throw new DreameCloudException.Unauthorized("Dreamehome returned HTTP 401");
++            }
++            throw new DreameCloudException.CredentialsRejected();
++        };
++
++        assertThrows(DreameCloudException.CredentialsRejected.class,
++                () -> authentication.ensureAuthenticated(requester));
++        assertThrows(DreameCloudException.class, () -> authentication.ensureAuthenticated(requester));
++
++        assertEquals(2, requests.size());
++        assertTrue(requests.getLast().contains("grant_type=password"));
++    }
++
++    private static DreameAuthenticationService loginWithExpiredToken() throws DreameCloudException {
++        DreameAuthenticationService authentication = new DreameAuthenticationService(CLOCK);
++        authentication.login("user", "secret", "eu", body -> JsonParser.parseString("""
++                {"access_token":"old","refresh_token":"refresh-old","expires_in":1,"region":"eu"}
++                """).getAsJsonObject());
++        return authentication;
++    }
++
+     @Test
+     void refreshKeepsExistingRefreshTokenWhenResponseOmitsReplacement() throws DreameCloudException {
+         DreameAuthenticationService authentication = new DreameAuthenticationService(CLOCK);

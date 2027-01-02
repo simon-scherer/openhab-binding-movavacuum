@@ -1,0 +1,130 @@
+diff --git a/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationService.java b/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationService.java
+index ef966d3a..7ed0c21a 100644
+--- a/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationService.java
++++ b/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationService.java
+@@ -48,6 +48,7 @@ public class DreameAuthenticationService {
+     private DreameCloudService cloudService = DreameCloudService.DREAMEHOME;
+     private String accessToken = "";
+     private String refreshToken = "";
++    private String passwordRequestBody = "";
+     private String tenantId = "000000";
+     private String userId = "";
+     private Instant tokenExpires = Instant.EPOCH;
+@@ -73,7 +74,8 @@ public class DreameAuthenticationService {
+         tenantId = cloudService.tenantId();
+         country = cloudRegion(normalized);
+         logger.debug("Authenticating with {} region {}", cloudService.label(), country);
+-        authenticate(createPasswordRequestBody(username, password, countryCode), requester);
++        passwordRequestBody = createPasswordRequestBody(username, password, countryCode);
++        authenticate(passwordRequestBody, requester);
+     }
+ 
+     public void ensureAuthenticated(TokenRequester requester) throws DreameCloudException {
+@@ -84,8 +86,24 @@ public class DreameAuthenticationService {
+             if (refreshToken.isBlank()) {
+                 throw new DreameCloudException(cloudService.label() + " access token expired");
+             }
+-            authenticate("platform=IOS&scope=all&grant_type=refresh_token&refresh_token=" + formEncode(refreshToken),
+-                    requester);
++            try {
++                authenticate("platform=IOS&scope=all&grant_type=refresh_token&refresh_token="
++                        + formEncode(refreshToken), requester);
++            } catch (DreameCloudException.Unauthorized e) {
++                logger.debug("{} rejected the refresh token; logging in with the password", cloudService.label());
++                loginAfterRejectedRefresh(requester);
++            }
++        }
++    }
++
++    private void loginAfterRejectedRefresh(TokenRequester requester) throws DreameCloudException {
++        tenantId = cloudService.tenantId();
++        try {
++            authenticate(passwordRequestBody, requester);
++        } catch (DreameCloudException.CredentialsRejected e) {
++            // The cloud limits password attempts, so later requests must not repeat this login
++            refreshToken = "";
++            throw e;
+         }
+     }
+ 
+@@ -111,6 +129,7 @@ public class DreameAuthenticationService {
+         cloudService = DreameCloudService.DREAMEHOME;
+         accessToken = "";
+         refreshToken = "";
++        passwordRequestBody = "";
+         tenantId = "000000";
+         userId = "";
+         tokenExpires = Instant.EPOCH;
+diff --git a/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameCloudException.java b/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameCloudException.java
+index 7a65b8a6..f41edc20 100644
+--- a/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameCloudException.java
++++ b/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameCloudException.java
+@@ -39,4 +39,13 @@ public class DreameCloudException extends Exception {
+             super("Cloud rejected the configured credentials");
+         }
+     }
++
++    /** The cloud rejected the token of a request. */
++    public static final class Unauthorized extends DreameCloudException {
++        private static final long serialVersionUID = 1L;
++
++        Unauthorized(String message) {
++            super(message);
++        }
++    }
+ }
+diff --git a/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameHttpTransport.java b/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameHttpTransport.java
+index 18c2a1e0..3dd70d9d 100644
+--- a/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameHttpTransport.java
++++ b/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameHttpTransport.java
+@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
+ import org.eclipse.jdt.annotation.Nullable;
+ import org.eclipse.jetty.client.ContentResponse;
+ import org.eclipse.jetty.client.HttpClient;
++import org.eclipse.jetty.client.HttpResponseException;
+ import org.eclipse.jetty.client.Request;
+ import org.eclipse.jetty.client.StringRequestContent;
+ import org.eclipse.jetty.http.HttpHeader;
+@@ -84,7 +85,7 @@ final class DreameHttpTransport {
+         }
+ 
+         try {
+-            ContentResponse response = request.send();
++            ContentResponse response = send(request);
+             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+             logger.debug("{} POST {} returned HTTP {} in {} ms", service, path, response.getStatus(), elapsed);
+             if (path.endsWith("/iotuserbind/device/listV2")) {
+@@ -104,6 +105,9 @@ final class DreameHttpTransport {
+                     && isCredentialsRejected(response.getStatus(), response.getContentAsString())) {
+                 throw new DreameCloudException.CredentialsRejected();
+             }
++            if (response.getStatus() == HttpStatus.UNAUTHORIZED_401) {
++                throw new DreameCloudException.Unauthorized(service + " returned HTTP " + response.getStatus());
++            }
+             if (!HttpStatus.isSuccess(response.getStatus())) {
+                 throw new DreameCloudException(service + " returned HTTP " + response.getStatus());
+             }
+@@ -120,6 +124,23 @@ final class DreameHttpTransport {
+         }
+     }
+ 
++    /**
++     * Sends the request and returns HTTP 401 responses like any other response. Jetty fails the exchange if such a
++     * response has no WWW-Authenticate header, although the response itself is complete.
++     */
++    private ContentResponse send(Request request) throws InterruptedException, ExecutionException, TimeoutException {
++        try {
++            return request.send();
++        } catch (ExecutionException e) {
++            if (e.getCause() instanceof HttpResponseException cause
++                    && cause.getResponse() instanceof ContentResponse response
++                    && response.getStatus() == HttpStatus.UNAUTHORIZED_401) {
++                return response;
++            }
++            throw e;
++        }
++    }
++
+     private boolean isCredentialsRejected(int status, String body) {
+         if (status != HttpStatus.BAD_REQUEST_400 && status != HttpStatus.UNAUTHORIZED_401) {
+             return false;
